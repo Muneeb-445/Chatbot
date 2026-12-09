@@ -4,3 +4,7 @@ __pycache__/
 venv/
 .env
 .pytest_cache/
+data/
+backend/data/
+*.db
+*.sqlite3

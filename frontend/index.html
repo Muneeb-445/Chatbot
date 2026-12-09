@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Personal Assistant</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Authentication Screen -->
+  <main id="auth-screen" class="auth-screen">
+    <div class="auth-header">
+      <h1 class="auth-title">Personal Assistant</h1>
+      <p class="auth-tagline">Chat, notes, documents, and tasks in one quiet workspace.</p>
+    </div>
+
+    <section class="auth-card" aria-label="Authentication">
+      <div class="auth-tabs" role="tablist">
+        <button id="tab-login" class="auth-tab active" type="button" role="tab" aria-selected="true">Sign in</button>
+        <button id="tab-register" class="auth-tab" type="button" role="tab" aria-selected="false">Create account</button>
+      </div>
+
+      <div id="auth-error" class="form-error hidden" role="alert"></div>
+
+      <form id="auth-form" novalidate>
+        <div class="field">
+          <label for="auth-email">Email</label>
+          <input
+            id="auth-email"
+            class="input"
+            type="email"
+            autocomplete="email"
+            placeholder="you@example.com"
+            required
+            autofocus
+          />
+          <div id="email-error" class="field-error hidden"></div>
+        </div>
+
+        <div class="field">
+          <label for="auth-password">Password</label>
+          <div class="input-wrap">
+            <input
+              id="auth-password"
+              class="input"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Enter your password"
+              required
+            />
+            <button id="toggle-pw" class="toggle-pw" type="button" aria-label="Show password">Show</button>
+          </div>
+          <div id="pw-rules" class="rule-hint hidden">
+            <span id="rule-len" class="rule-item">8+ characters</span>
+            <span id="rule-letter" class="rule-item">A letter</span>
+            <span id="rule-num" class="rule-item">A number</span>
+          </div>
+          <div id="password-error" class="field-error hidden"></div>
+        </div>
+
+        <div id="confirm-field" class="field hidden">
+          <label for="auth-confirm">Confirm password</label>
+          <input
+            id="auth-confirm"
+            class="input"
+            type="password"
+            autocomplete="new-password"
+            placeholder="Re-enter your password"
+          />
+          <div id="confirm-error" class="field-error hidden"></div>
+        </div>
+
+        <button id="auth-submit" class="btn btn-primary btn-full" type="submit">
+          <span id="auth-submit-text">Sign in</span>
+          <span id="auth-spinner" class="spinner hidden" aria-hidden="true"></span>
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Main Authenticated App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar" aria-label="Sidebar">
+      <div class="brand">Personal Assistant</div>
+
+      <nav class="nav-list" aria-label="Primary navigation">
+        <button class="nav-btn active" data-view="chat" type="button">Chat</button>
+        <button class="nav-btn" data-view="tasks" type="button">Tasks</button>
+        <button class="nav-btn" data-view="notes" type="button">Notes</button>
+        <button class="nav-btn" data-view="documents" type="button">Documents</button>
+      </nav>
+
+      <div class="sidebar-section-label">
+        <span>Recent</span>
+        <button id="new-chat-btn" class="btn btn-sm" type="button">New</button>
+      </div>
+      <div id="recent-conversations" class="recent-list"></div>
+
+      <div class="sidebar-footer">
+        <div id="sidebar-email" class="user-email"></div>
+        <div class="footer-actions">
+          <button class="btn" data-view="settings" id="settings-btn" type="button">Settings</button>
+          <button class="btn" id="logout-btn" type="button">Sign out</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <section id="view-chat" class="view">
+        <div class="chat-layout">
+          <div class="view-header">
+            <h2 class="view-title" id="chat-title">New conversation</h2>
+          </div>
+
+          <div id="chat-feed" class="chat-feed">
+            <div id="chat-empty" class="chat-empty">
+              <h3>How can I help today?</h3>
+              <p>Ask a question, save a memory, search your notes, or manage tasks.</p>
+              <div class="prompt-chips">
+                <button class="chip-btn" data-prompt="Remind me to prepare the report tomorrow" type="button">Remind me to prepare the report tomorrow</button>
+                <button class="chip-btn" data-prompt="Remember that I prefer concise summaries" type="button">Remember that I prefer concise summaries</button>
+                <button class="chip-btn" data-prompt="Search my notes for budget" type="button">Search my notes for budget</button>
+                <button class="chip-btn" data-prompt="Check my document for missing requirements and create three tasks" type="button">Check my document and create 3 tasks</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="chat-retry-banner" class="retry-banner hidden">
+            <span id="chat-error-text">Something went wrong.</span>
+            <button id="chat-retry-btn" class="btn btn-sm" type="button">Retry</button>
+          </div>
+
+          <form id="chat-form" class="chat-composer">
+            <input id="chat-pdf-input" type="file" accept="application/pdf,.pdf" class="hidden" />
+            <button id="chat-attach-btn" class="btn btn-sm" type="button" title="Attach PDF">Attach PDF</button>
+            <textarea
+              id="chat-input"
+              class="chat-input"
+              rows="1"
+              placeholder="Write a message... (Enter to send, Shift+Enter for new line)"
+            ></textarea>
+            <button id="chat-stop-btn" class="btn btn-sm hidden" type="button">Stop</button>
+            <button id="chat-send-btn" class="btn btn-primary btn-sm" type="submit">Send</button>
+          </form>
+        </div>
+      </section>
+
+      <section id="view-tasks" class="view hidden">
+        <div class="view-header">
+          <h2 class="view-title">Tasks</h2>
+          <button id="new-task-btn" class="btn btn-primary btn-sm" type="button">New task</button>
+        </div>
+        <div class="task-tabs" role="tablist">
+          <button class="task-tab active" data-task-tab="today" type="button">Today</button>
+          <button class="task-tab" data-task-tab="upcoming" type="button">Upcoming</button>
+          <button class="task-tab" data-task-tab="done" type="button">Done</button>
+        </div>
+        <div id="task-list" class="task-list"></div>
+        <div id="task-empty" class="panel-card empty-state hidden"></div>
+      </section>
+
+      <section id="view-notes" class="view hidden">
+        <div class="view-header">
+          <h2 class="view-title">Notes</h2>
+          <button id="new-note-btn" class="btn btn-primary btn-sm" type="button">New note</button>
+        </div>
+        <div class="search-bar">
+          <input id="notes-search-input" class="input" type="search" placeholder="Search by meaning..." />
+          <button id="notes-search-btn" class="btn" type="button">Search</button>
+          <button id="notes-clear-search" class="btn hidden" type="button">Clear</button>
+        </div>
+        <div id="notes-grid" class="notes-grid"></div>
+        <div id="notes-empty" class="panel-card empty-state hidden"></div>
+      </section>
+
+      <section id="view-documents" class="view hidden">
+        <div class="view-header"><h2 class="view-title">Documents</h2></div>
+        <div id="doc-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload PDF">
+          <input id="doc-file-input" type="file" accept="application/pdf,.pdf" class="hidden" />
+          <div>Drop a PDF here or click to upload (max 20 MB)</div>
+        </div>
+        <div id="doc-list" class="doc-list"></div>
+        <div id="doc-empty" class="panel-card empty-state hidden">No documents uploaded yet.</div>
+      </section>
+
+      <section id="view-settings" class="view hidden">
+        <div class="view-header"><h2 class="view-title">Settings</h2></div>
+        <div class="panel-card" style="max-width: 680px; overflow-y: auto;">
+          <p id="settings-mode-line" class="auth-tagline"></p>
+          <div class="field" style="margin-top: 16px;">
+            <label for="theme-select">Theme</label>
+            <select id="theme-select" class="input" style="max-width: 220px;">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </div>
+
+          <hr style="border: none; border-top: 1px solid var(--border); margin: 20px 0;" />
+
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+            <h3 style="margin: 0; font-size: 16px;">Saved memories</h3>
+            <button id="clear-memories-btn" class="btn btn-sm" type="button">Clear all</button>
+          </div>
+          <div id="memories-list" class="memory-list"></div>
+
+          <hr style="border: none; border-top: 1px solid var(--border); margin: 20px 0;" />
+          <button id="delete-account-open" class="btn btn-danger" type="button">Delete account</button>
+        </div>
+      </section>
+    </main>
+
+    <nav class="mobile-nav" aria-label="Mobile navigation">
+      <button class="nav-btn active" data-view="chat" type="button">Chat</button>
+      <button class="nav-btn" data-view="tasks" type="button">Tasks</button>
+      <button class="nav-btn" data-view="notes" type="button">Notes</button>
+      <button class="nav-btn" data-view="documents" type="button">Docs</button>
+      <button class="nav-btn" data-view="settings" type="button">Settings</button>
+    </nav>
+  </div>
+
+  <!-- Task Editor Modal -->
+  <div id="task-modal" class="auth-screen hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 500;">
+    <div class="auth-card" style="max-width: 440px;" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
+      <h3 id="task-modal-title" style="margin-top: 0;">New task</h3>
+      <div class="field">
+        <label for="task-title-input">Title</label>
+        <input id="task-title-input" class="input" type="text" maxlength="200" />
+      </div>
+      <div class="field">
+        <label for="task-desc-input">Description</label>
+        <textarea id="task-desc-input" class="input" rows="3"></textarea>
+      </div>
+      <div class="field">
+        <label for="task-due-input">Due date</label>
+        <input id="task-due-input" class="input" type="date" />
+      </div>
+      <div style="display: flex; gap: 8px; justify-content: flex-end;">
+        <button id="task-cancel-btn" class="btn" type="button">Cancel</button>
+        <button id="task-save-btn" class="btn btn-primary" type="button">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Note Editor Modal -->
+  <div id="note-modal" class="auth-screen hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 500;">
+    <div class="auth-card" style="max-width: 480px;" role="dialog" aria-modal="true" aria-labelledby="note-modal-title">
+      <h3 id="note-modal-title" style="margin-top: 0;">New note</h3>
+      <div class="field">
+        <label for="note-title-input">Title</label>
+        <input id="note-title-input" class="input" type="text" maxlength="200" />
+      </div>
+      <div class="field">
+        <label for="note-body-input">Content</label>
+        <textarea id="note-body-input" class="input" rows="5"></textarea>
+      </div>
+      <div class="field">
+        <label for="note-tags-input">Tags (comma-separated)</label>
+        <input id="note-tags-input" class="input" type="text" placeholder="work, finance" />
+      </div>
+      <div style="display: flex; gap: 8px; justify-content: flex-end;">
+        <button id="note-cancel-btn" class="btn" type="button">Cancel</button>
+        <button id="note-save-btn" class="btn btn-primary" type="button">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Account Confirmation Modal -->
+  <div id="delete-modal" class="auth-screen hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 500;">
+    <div class="auth-card" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+      <h3 id="delete-modal-title" style="margin-top: 0;">Delete your account</h3>
+      <p style="color: var(--muted); font-size: 14px;">This permanently removes your account, conversations, notes, documents, and tasks. Enter your password to confirm.</p>
+      <div id="delete-modal-error" class="form-error hidden"></div>
+      <div class="field">
+        <label for="delete-password">Password</label>
+        <input id="delete-password" class="input" type="password" autocomplete="current-password" />
+      </div>
+      <div style="display: flex; gap: 8px; justify-content: flex-end;">
+        <button id="delete-cancel" class="btn" type="button">Cancel</button>
+        <button id="delete-confirm" class="btn btn-danger" type="button">Delete permanently</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

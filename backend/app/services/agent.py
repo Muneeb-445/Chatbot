@@ -1,0 +1,155 @@
+"""Multi-step agent loop with streaming SSE events and tool execution."""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any, Iterator
+
+from sqlalchemy.orm import Session
+
+from app.services.llm import BaseLLM
+from app.tools.registry import execute_tool, get_tool_schemas
+
+logger = logging.getLogger("chatbot.agent")
+
+MAX_AGENT_STEPS = 8
+
+_STEP_LABELS = {
+    "save_memory": "Saving to memory",
+    "list_memories": "Checking memories",
+    "delete_memory": "Removing memory",
+    "create_note": "Creating note",
+    "search_notes": "Searching your notes",
+    "search_documents": "Searching your documents",
+    "summarize_document": "Summarizing document",
+    "create_task": "Creating task",
+    "list_tasks": "Checking your tasks",
+    "update_task": "Updating task",
+    "complete_task": "Completing task",
+    "delete_task": "Requesting task deletion",
+}
+
+
+def run_agent_stream(
+    llm: BaseLLM,
+    db: Session,
+    user_id: int,
+    messages: list[dict[str, Any]],
+) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Run the streaming tool-calling loop up to MAX_AGENT_STEPS.
+
+    Yields tuples of (event_name, event_payload) for SSE streaming.
+    Also yields a final ("_result", {"text": ..., "metadata": ...}) internal tuple
+    so the caller can persist the assistant message.
+    """
+    tools = get_tool_schemas()
+    working_messages = list(messages)
+    final_text_parts: list[str] = []
+    created_tasks: list[dict[str, Any]] = []
+    citations: list[dict[str, Any]] = []
+    pending_confirmations: list[dict[str, Any]] = []
+    completed_actions: list[str] = []
+    failed_actions: list[str] = []
+
+    for step in range(1, MAX_AGENT_STEPS + 1):
+        yield ("status", {"state": "thinking", "step": step})
+
+        step_text_parts: list[str] = []
+        requested_tool_calls = None
+
+        for chunk in llm.stream_chat(working_messages, tools=tools if tools else None):
+            if chunk.type == "text":
+                step_text_parts.append(chunk.text)
+                final_text_parts.append(chunk.text)
+                yield ("token", {"text": chunk.text})
+            elif chunk.type == "tool_calls":
+                requested_tool_calls = chunk.tool_calls
+            elif chunk.type == "error":
+                yield ("error", {"message": chunk.error_message})
+                return
+            elif chunk.type == "done":
+                pass
+
+        if not requested_tool_calls:
+            # Model finished with a normal text response
+            metadata = {
+                "tasks": created_tasks,
+                "citations": citations,
+                "confirmations": pending_confirmations,
+            }
+            yield ("_result", {"text": "".join(final_text_parts), "metadata": metadata})
+            yield ("done", metadata)
+            return
+
+        # Append the assistant's tool_calls message in OpenAI/Groq format
+        assistant_msg: dict[str, Any] = {
+            "role": "assistant",
+            "content": "".join(step_text_parts) if step_text_parts else None,
+            "tool_calls": [
+                {
+                    "id": tc.id,
+                    "type": "function",
+                    "function": {"name": tc.name, "arguments": tc.arguments},
+                }
+                for tc in requested_tool_calls
+            ],
+        }
+        working_messages.append(assistant_msg)
+
+        # Execute each tool call and append {"role": "tool", ...}
+        total_calls = len(requested_tool_calls)
+        for idx, tc in enumerate(requested_tool_calls, start=1):
+            label = _STEP_LABELS.get(tc.name, f"Running {tc.name}")
+            if total_calls > 1:
+                label = f"{label} ({idx} of {total_calls})"
+            yield ("step", {"label": label, "tool": tc.name, "step": step})
+
+            result = execute_tool(db, user_id, tc.name, tc.arguments)
+
+            if "error" in result:
+                failed_actions.append(f"{tc.name}: {result['error']}")
+            else:
+                completed_actions.append(tc.name)
+
+            # Collect rich UI metadata from tool outputs
+            if "task" in result and isinstance(result["task"], dict):
+                created_tasks.append(result["task"])
+                yield ("task_created", {"task": result["task"]})
+
+            if "chunks" in result and isinstance(result["chunks"], list):
+                for ch in result["chunks"]:
+                    cite = {"filename": ch.get("filename"), "page": ch.get("page")}
+                    if cite not in citations:
+                        citations.append(cite)
+
+            if result.get("needs_confirmation"):
+                pending_confirmations.append(result)
+                yield ("confirmation", result)
+
+            working_messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": tc.id,
+                    "content": json.dumps(result),
+                }
+            )
+
+    # Step limit reached
+    limit_msg = (
+        "\n\nI reached the maximum number of steps (8) for this request."
+    )
+    if completed_actions or failed_actions:
+        if completed_actions:
+            limit_msg += f" Completed: {', '.join(completed_actions)}."
+        if failed_actions:
+            limit_msg += f" Failed: {'; '.join(failed_actions)}."
+    final_text_parts.append(limit_msg)
+    yield ("token", {"text": limit_msg})
+    metadata = {
+        "tasks": created_tasks,
+        "citations": citations,
+        "confirmations": pending_confirmations,
+    }
+    yield ("_result", {"text": "".join(final_text_parts), "metadata": metadata})
+    yield ("done", metadata)
