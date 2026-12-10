@@ -19,6 +19,16 @@
     return memoryToken || sessionStorage.getItem(TOKEN_KEY);
   }
 
+  function resetChatView() {
+    currentConversationId = null;
+    lastFailedMessage = "";
+    el("chat-title").textContent = "New conversation";
+    el("chat-feed").querySelectorAll(".msg-row").forEach((row) => row.remove());
+    el("chat-empty").classList.remove("hidden");
+    el("chat-retry-banner").classList.add("hidden");
+    el("chat-input").value = "";
+  }
+
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, "&amp;")
@@ -98,9 +108,15 @@
   }
 
   function handleUnauthorized() {
+    if (streamController) {
+      streamController.abort();
+      streamController = null;
+    }
     setToken(null);
     currentUser = null;
-    currentConversationId = null;
+    resetChatView();
+    el("recent-conversations").innerHTML = "";
+    el("sidebar-email").textContent = "";
     el("app-shell").classList.add("hidden");
     el("auth-screen").classList.remove("hidden");
     el("auth-email").focus();
@@ -201,6 +217,8 @@
   }
 
   async function enterApp() {
+    resetChatView();
+    el("recent-conversations").innerHTML = "";
     el("auth-screen").classList.add("hidden");
     el("app-shell").classList.remove("hidden");
     el("sidebar-email").textContent = currentUser.email;
@@ -251,8 +269,9 @@
   }
 
   async function loadConversations() {
+    const userId = currentUser?.id;
     const res = await apiFetch("/api/conversations");
-    if (!res.ok) return;
+    if (!res.ok || currentUser?.id !== userId) return;
     const convs = await res.json();
     const list = el("recent-conversations");
     list.innerHTML = "";
@@ -285,17 +304,14 @@
   }
 
   function startNewConversation() {
-    currentConversationId = null;
-    el("chat-title").textContent = "New conversation";
-    const feed = el("chat-feed");
-    feed.querySelectorAll(".msg-row").forEach((n) => n.remove());
-    el("chat-empty").classList.remove("hidden");
+    resetChatView();
     loadConversations();
   }
 
   async function openConversation(convId) {
+    const userId = currentUser?.id;
     const res = await apiFetch(`/api/conversations/${convId}`);
-    if (!res.ok) return;
+    if (!res.ok || currentUser?.id !== userId) return;
     const conv = await res.json();
     currentConversationId = conv.id;
     el("chat-title").textContent = conv.title;
