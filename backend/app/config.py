@@ -41,6 +41,38 @@ class Settings(BaseSettings):
     MAX_MESSAGE_CHARS: int = 8000
     CORS_ORIGINS: str = "http://localhost:8000,http://127.0.0.1:8000"
 
+    @field_validator("DATABASE_URL", mode="after")
+    @classmethod
+    def normalize_database_url(cls, value: str) -> str:
+        """Resolve relative SQLite paths from the project root."""
+        if not value.startswith("sqlite"):
+            return value
+        if value == "sqlite:///:memory:":
+            return value
+
+        prefix = "sqlite:///"
+        if not value.startswith(prefix):
+            return value
+
+        db_path = value[len(prefix):].replace("\\", "/")
+        if db_path.lower().startswith(("c:/", "d:/", "e:/", "f:/", "g:/", "h:/")):
+            return f"{prefix}{db_path}"
+
+        path = Path(db_path)
+        if not path.is_absolute():
+            path = PROJECT_ROOT / path
+        resolved = path.resolve()
+        return f"{prefix}{resolved.as_posix()}"
+
+    @field_validator("CHROMA_PATH", "UPLOAD_DIR", mode="after")
+    @classmethod
+    def normalize_storage_path(cls, value: str) -> str:
+        """Resolve relative ChromaDB and upload paths from the project root."""
+        path = Path(value)
+        if not path.is_absolute():
+            path = PROJECT_ROOT / path
+        return str(path.resolve())
+
     @field_validator("LLM_MODE", mode="before")
     @classmethod
     def normalize_llm_mode(cls, value: str) -> str:

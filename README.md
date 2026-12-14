@@ -83,6 +83,29 @@ cd backend
 python eval.py
 ```
 
+## Database Migrations
+
+This project uses Alembic. Migration commands run from the repository root:
+
+```powershell
+.\venv\Scripts\python.exe -m alembic upgrade head
+.\venv\Scripts\python.exe -m alembic revision -m "describe schema change"
+.\venv\Scripts\python.exe -m alembic downgrade -1
+.\venv\Scripts\python.exe -m alembic current
+```
+
+Use `upgrade head` for a new or unmigrated database. For an existing database whose
+tables were created earlier by `Base.metadata.create_all()`, stamp the baseline once:
+
+```powershell
+.\venv\Scripts\python.exe -m alembic stamp 20261214_001
+.\venv\Scripts\python.exe -m alembic current
+```
+
+The application applies pending migrations during startup. Existing databases originally
+created with `Base.metadata.create_all()` are stamped as the initial schema on first
+migration startup.
+
 ---
 
 ## Troubleshooting

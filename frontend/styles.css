@@ -1053,3 +1053,21 @@ button, input, textarea, select {
   background: var(--danger-soft);
   color: var(--danger);
 }
+
+/* Hide native scrollbars while preserving scrolling */
+.recent-list,
+.chat-feed,
+.notes-grid,
+.doc-list,
+.task-list {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.recent-list::-webkit-scrollbar,
+.chat-feed::-webkit-scrollbar,
+.notes-grid::-webkit-scrollbar,
+.doc-list::-webkit-scrollbar,
+.task-list::-webkit-scrollbar {
+  display: none;
+}
