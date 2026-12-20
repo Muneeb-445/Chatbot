@@ -630,8 +630,72 @@ button, input, textarea, select {
 }
 
 .msg-bubble ul, .msg-bubble ol {
-  margin: 6px 0;
-  padding-left: 20px;
+  margin: 8px 0 10px;
+  padding-left: 24px;
+}
+
+.msg-bubble li {
+  margin: 4px 0;
+  padding-left: 2px;
+}
+
+.msg-bubble li::marker {
+  color: var(--accent);
+}
+
+.msg-bubble h1,
+.msg-bubble h2,
+.msg-bubble h3 {
+  color: var(--text);
+  line-height: 1.25;
+  margin: 14px 0 7px;
+  font-weight: 700;
+}
+
+.msg-bubble h1 {
+  font-size: 21px;
+}
+
+.msg-bubble h2 {
+  font-size: 18px;
+}
+
+.msg-bubble h3 {
+  font-size: 16px;
+}
+
+.msg-bubble h1:first-child,
+.msg-bubble h2:first-child,
+.msg-bubble h3:first-child {
+  margin-top: 0;
+}
+
+.msg-bubble hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 12px 0;
+}
+
+.msg-bubble blockquote {
+  margin: 10px 0;
+  padding: 4px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--panel-subtle);
+  color: var(--muted);
+}
+
+.msg-bubble blockquote p {
+  margin: 4px 0;
+}
+
+.msg-bubble strong {
+  font-weight: 700;
+}
+
+.msg-bubble a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
 }
 
 .msg-bubble code {
@@ -656,6 +720,40 @@ button, input, textarea, select {
   border: none;
   padding: 0;
   background: transparent;
+}
+
+.msg-bubble table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 10px 0;
+  font-size: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.msg-bubble th,
+.msg-bubble td {
+  padding: 8px 10px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.msg-bubble th:last-child,
+.msg-bubble td:last-child {
+  border-right: none;
+}
+
+.msg-bubble tr:last-child td {
+  border-bottom: none;
+}
+
+.msg-bubble th {
+  background: var(--panel-subtle);
+  font-weight: 700;
 }
 
 .thinking-line {
@@ -978,27 +1076,143 @@ button, input, textarea, select {
 }
 
 /* Tasks View */
+.task-banner {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 18px 22px;
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.task-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.task-banner-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--success-soft);
+  color: var(--success);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.task-banner-headline {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.task-banner-num {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.task-banner-sub {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.task-banner-meta {
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.task-banner-meta .has-overdue {
+  color: var(--danger);
+}
+
+.task-ring-wrap {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.task-ring {
+  transform: rotate(-90deg);
+}
+
+.task-ring-bg {
+  stroke: var(--border);
+}
+
+.task-ring-fg {
+  stroke: var(--success);
+  transition: stroke-dashoffset 250ms ease;
+}
+
+.task-ring-text {
+  position: absolute;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+}
+
 .task-tabs {
   display: flex;
-  gap: 6px;
+  gap: 20px;
+  border-bottom: 1px solid var(--border);
   margin-bottom: 16px;
 }
 
 .task-tab {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  padding: 6px 14px;
-  font-size: 13px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 2px 10px;
+  margin-bottom: -1px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--muted);
   cursor: pointer;
-  transition: background var(--transition), color var(--transition), border-color var(--transition);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: color var(--transition), border-color var(--transition);
+}
+
+.task-tab:hover {
+  color: var(--text);
 }
 
 .task-tab.active {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.tab-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--panel-subtle);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.task-tab.active .tab-badge {
   background: var(--accent-soft);
-  border-color: var(--accent);
+  border-color: transparent;
   color: var(--accent);
 }
 

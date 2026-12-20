@@ -221,3 +221,7 @@ class TaskOut(BaseModel):
     updated_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class BulkDeleteTasksRequest(BaseModel):
+    task_ids: list[int] = Field(..., min_length=1, max_length=50)

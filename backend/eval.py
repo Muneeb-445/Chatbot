@@ -41,10 +41,11 @@ def _make_eval_pdf(text: str) -> bytes:
     return bytes(out)
 
 
-def _stream_chat(client: TestClient, headers: dict, message: str) -> str:
+def _stream_chat_events(client: TestClient, headers: dict, message: str) -> tuple[str, list[tuple[str, dict]]]:
     with client.stream("POST", "/api/chat", json={"message": message}, headers=headers) as res:
         raw = "".join(res.iter_text())
     tokens = []
+    events: list[tuple[str, dict]] = []
     for frame in raw.split("\n\n"):
         etype = ""
         dline = ""
@@ -53,9 +54,18 @@ def _stream_chat(client: TestClient, headers: dict, message: str) -> str:
                 etype = line[7:].strip()
             elif line.startswith("data: "):
                 dline = line[6:]
-        if etype == "token" and dline:
-            tokens.append(json.loads(dline).get("text", ""))
-    return "".join(tokens)
+        if not etype or not dline:
+            continue
+        payload = json.loads(dline)
+        events.append((etype, payload))
+        if etype == "token":
+            tokens.append(payload.get("text", ""))
+    return "".join(tokens), events
+
+
+def _stream_chat(client: TestClient, headers: dict, message: str) -> str:
+    text, _ = _stream_chat_events(client, headers, message)
+    return text
 
 
 def run_eval() -> int:
@@ -121,16 +131,28 @@ def run_eval() -> int:
                 ("According to my PDF, how many remote days are allowed?", lambda r: "3" in r or "remote" in r.lower()),
                 ("Remind me to water the plants tomorrow", lambda r: "task" in r.lower() or "plants" in r.lower()),
                 ("Say goodbye concisely.", lambda r: len(r.strip()) > 0),
+                ("Create 5 tasks for me about english literature.", lambda r: "5" in r or "task" in r.lower()),
+                ("Update only those tasks that have no due date and set it to today", lambda r: "task" in r.lower() or "updated" in r.lower()),
+                ("Can you update all task due date and set it to today", lambda r: "task" in r.lower() or "updated" in r.lower()),
+                ("Delete all my tasks", lambda r: "confirm" in r.lower() or "delete" in r.lower()),
             ]
 
             passed = 0
             for idx, (prompt, check) in enumerate(cases, start=1):
-                reply = _stream_chat(client, headers, prompt)
+                reply, events = _stream_chat_events(client, headers, prompt)
                 ok = bool(check(reply))
+                if prompt.startswith("Create 5 tasks"):
+                    created_events = [e for e in events if e[0] == "task_created"]
+                    ok = ok and len(created_events) == 5
+                elif prompt == "Delete all my tasks":
+                    confirm_events = [
+                        e for e in events if e[0] == "confirmation" and e[1].get("action") == "delete_tasks"
+                    ]
+                    ok = ok and len(confirm_events) == 1 and len(confirm_events[0][1].get("target_ids", [])) >= 5
                 if ok:
                     passed += 1
                 status_str = "PASS" if ok else "FAIL"
-                print(f"[{idx:02d}/20] {status_str} | {prompt}")
+                print(f"[{idx:02d}/{len(cases)}] {status_str} | {prompt}")
 
             rate = (passed / len(cases)) * 100
             print(f"\nEvaluation complete: {passed}/{len(cases)} passed ({rate:.1f}%)")

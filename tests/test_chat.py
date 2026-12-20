@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.config import get_settings
 from app.database import init_db
 from app.main import create_app
+from app.routers.chat import build_system_prompt
 from app.security import login_rate_limiter
 
 
@@ -40,6 +41,19 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 def test_chat_requires_auth(client: TestClient):
     res = client.post("/api/chat", json={"message": "Hello"})
     assert res.status_code == 401
+
+
+def test_system_prompt_requests_markdown_structure():
+    prompt = build_system_prompt()
+
+    assert "Format every substantial answer clearly using Markdown" in prompt
+    assert "descriptive headings" in prompt
+    assert "<br>" in prompt
+    assert "Use ## for main sections" in prompt
+    assert "Never use the '•' character" in prompt
+    assert "Table rules:" in prompt
+    assert "### Stage N: Title" in prompt
+    assert "end with one concise suggested next step" in prompt
 
 
 def test_chat_streams_sse_in_mock_mode(client: TestClient):

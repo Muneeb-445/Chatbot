@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Task, User, utcnow
-from app.schemas import TaskCreateRequest, TaskOut, TaskUpdateRequest
+from app.schemas import BulkDeleteTasksRequest, TaskCreateRequest, TaskOut, TaskUpdateRequest
 from app.security import get_current_user
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
@@ -85,3 +85,19 @@ def delete_task(
     db.delete(task)
     db.commit()
     return {"message": "Task deleted."}
+
+
+@router.post("/bulk-delete")
+def bulk_delete_tasks(
+    payload: BulkDeleteTasksRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Delete multiple tasks owned by the current user in one request."""
+    deleted = (
+        db.query(Task)
+        .filter(Task.user_id == current_user.id, Task.id.in_(payload.task_ids))
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return {"deleted_count": deleted}

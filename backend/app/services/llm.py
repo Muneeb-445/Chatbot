@@ -154,6 +154,34 @@ class MockLLM(BaseLLM):
             )
             return
 
+        # Pattern 2b: "create N tasks ..." -> create_tasks
+        batch_match = re.search(r"\bcreate\s+(\d+|two|three|four|five|six|seven|eight|nine|ten)\s+tasks?\b", lower)
+        if batch_match and "create_tasks" in available_tools:
+            word_to_num = {
+                "two": 2, "three": 3, "four": 4, "five": 5,
+                "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+            }
+            raw_n = batch_match.group(1)
+            count = int(raw_n) if raw_n.isdigit() else word_to_num.get(raw_n, 3)
+            count = max(1, min(count, 20))
+            topic_match = re.search(r"(?i)(?:about|on|for)\s+(.+?)\.?$", user_text.strip())
+            topic = topic_match.group(1).strip() if topic_match else "your goal"
+            items = [
+                {"title": f"{topic.capitalize()} — Task {i}", "description": f"Step {i} for {topic}."}
+                for i in range(1, count + 1)
+            ]
+            yield LLMChunk(
+                type="tool_calls",
+                tool_calls=[
+                    ToolCallDelta(
+                        id=f"call_{uuid.uuid4().hex[:8]}",
+                        name="create_tasks",
+                        arguments=json.dumps({"tasks": items}),
+                    )
+                ],
+            )
+            return
+
         # Pattern 3: "remember that ..." -> save_memory
         if "remember that" in lower and "save_memory" in available_tools:
             fact = re.sub(r"(?i)^.*?remember that\s+", "", user_text).strip()
@@ -213,7 +241,45 @@ class MockLLM(BaseLLM):
             )
             return
 
-        # Pattern 7: Delete task (triggers confirmation in tool layer)
+        # Pattern 7a: Update multiple/all tasks due date -> update_tasks
+        if "update" in lower and "task" in lower and "due" in lower and "update_tasks" in available_tools:
+            due = _parse_relative_date_text(user_text) or "today"
+            only_missing = any(
+                phrase in lower
+                for phrase in ("no due date", "without due date", "didn't have", "didnt have", "missing", "no date")
+            )
+            args = {"due_date": due}
+            if only_missing:
+                args["only_missing_due_date"] = True
+            else:
+                args["update_all"] = True
+            yield LLMChunk(
+                type="tool_calls",
+                tool_calls=[
+                    ToolCallDelta(
+                        id=f"call_{uuid.uuid4().hex[:8]}",
+                        name="update_tasks",
+                        arguments=json.dumps(args),
+                    )
+                ],
+            )
+            return
+
+        # Pattern 7b: Delete multiple/all tasks -> list_tasks first, then delete_tasks
+        if "delete" in lower and "tasks" in lower and "list_tasks" in available_tools and "delete_tasks" in available_tools:
+            yield LLMChunk(
+                type="tool_calls",
+                tool_calls=[
+                    ToolCallDelta(
+                        id=f"call_{uuid.uuid4().hex[:8]}",
+                        name="list_tasks",
+                        arguments=json.dumps({}),
+                    )
+                ],
+            )
+            return
+
+        # Pattern 7b: Delete single task (triggers confirmation in tool layer)
         if "delete task" in lower and "delete_task" in available_tools:
             match = re.search(r"\d+", lower)
             if match:
@@ -321,6 +387,36 @@ class MockLLM(BaseLLM):
         if last_data.get("needs_confirmation"):
             yield from self._stream_words(
                 last_data.get("message", "Please confirm this action using the buttons below.")
+            )
+            return
+
+        if "tasks" in last_data and "delete" in lower and "delete_tasks" in available_tools:
+            task_ids = [t["id"] for t in last_data.get("tasks", []) if isinstance(t, dict) and "id" in t]
+            if not task_ids:
+                yield from self._stream_words("You have no tasks to delete.")
+                return
+            yield LLMChunk(
+                type="tool_calls",
+                tool_calls=[
+                    ToolCallDelta(
+                        id=f"call_{uuid.uuid4().hex[:8]}",
+                        name="delete_tasks",
+                        arguments=json.dumps({"task_ids": task_ids}),
+                    )
+                ],
+            )
+            return
+
+        if "updated_tasks" in last_data:
+            count = last_data.get("updated_count", len(last_data["updated_tasks"]))
+            yield from self._stream_words(f"Done. Updated {count} task(s).")
+            return
+
+        if "created_tasks" in last_data:
+            items = last_data["created_tasks"]
+            lines = [f"- {t['title']}" for t in items]
+            yield from self._stream_words(
+                f"Done. I created {len(items)} tasks:\n" + "\n".join(lines)
             )
             return
 
@@ -442,7 +538,37 @@ class GroqLLM(BaseLLM):
                 )
                 return
             except APIStatusError as exc:
-                logger.error("Groq API error status=%s", exc.status_code)
+                logger.warning("Groq API error status=%s body=%s", exc.status_code, getattr(exc, "message", ""))
+                # Retry 400 tool_use_failed using non-streaming mode, which is more reliable for parallel/batch tool calls
+                if exc.status_code == 400 and tools and attempt < max_retries - 1:
+                    try:
+                        resp = self.client.chat.completions.create(
+                            model=self.model,
+                            messages=messages,
+                            tools=tools,
+                            tool_choice="auto",
+                            stream=False,
+                        )
+                        if resp.choices:
+                            msg = resp.choices[0].message
+                            if getattr(msg, "content", None):
+                                yield LLMChunk(type="text", text=msg.content)
+                            if getattr(msg, "tool_calls", None):
+                                completed = [
+                                    ToolCallDelta(
+                                        id=tc.id or f"call_{uuid.uuid4().hex[:8]}",
+                                        name=tc.function.name,
+                                        arguments=tc.function.arguments or "{}",
+                                    )
+                                    for tc in msg.tool_calls
+                                ]
+                                yield LLMChunk(type="tool_calls", tool_calls=completed)
+                                return
+                            yield LLMChunk(type="done")
+                            return
+                    except Exception:
+                        logger.warning("Groq non-streaming fallback attempt %d failed", attempt + 1)
+                        continue
                 yield LLMChunk(
                     type="error",
                     error_message="The AI service returned an error. Please check GROQ_MODEL in .env and try again.",

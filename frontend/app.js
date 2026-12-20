@@ -39,7 +39,14 @@
   }
 
   function renderSafeMarkdown(rawText) {
-    const escaped = escapeHtml(rawText || "");
+    let source = String(rawText || "")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/?(p|div)>/gi, "\n")
+      .replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, "\n# $1\n")
+      .replace(/<h2[^>]*>([\s\S]*?)<\/h2>/gi, "\n## $1\n")
+      .replace(/<h3[^>]*>([\s\S]*?)<\/h3>/gi, "\n### $1\n");
+
+    const escaped = escapeHtml(source);
     const codeBlocks = [];
     let text = escaped.replace(/```([\s\S]*?)```/g, (_m, code) => {
       const idx = codeBlocks.length;
@@ -50,30 +57,136 @@
     text = text.replace(/`([^`\n]+)`/g, "<code>$1</code>");
     text = text.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
     text = text.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+    text = text.replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
 
     const lines = text.split("\n");
     const htmlParts = [];
     let inList = false;
+    let listType = "";
+    let inBlockquote = false;
 
-    for (const line of lines) {
-      const listMatch = line.match(/^\s*[-*]\s+(.*)$/);
-      if (listMatch) {
-        if (!inList) {
+    const closeList = () => {
+      if (inList) {
+        htmlParts.push(`</${listType}>`);
+        inList = false;
+        listType = "";
+      }
+    };
+    const closeBlockquote = () => {
+      if (inBlockquote) {
+        htmlParts.push("</blockquote>");
+        inBlockquote = false;
+      }
+    };
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const trimmed = line.trim();
+      if (!trimmed) {
+        closeList();
+        closeBlockquote();
+        continue;
+      }
+
+      if (trimmed.startsWith("@@CODEBLOCK_")) {
+        closeList();
+        closeBlockquote();
+        htmlParts.push(trimmed);
+        continue;
+      }
+
+      const tableSeparator = (lines[i + 1] || "").trim();
+      const isTableSeparator = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(tableSeparator);
+      if (trimmed.includes("|") && isTableSeparator) {
+        closeList();
+        closeBlockquote();
+
+        const splitTableRow = (row) => row
+          .trim()
+          .replace(/^\|/, "")
+          .replace(/\|$/, "")
+          .split("|")
+          .map((cell) => cell.trim());
+
+        const headers = splitTableRow(trimmed);
+        htmlParts.push("<table><thead><tr>");
+        headers.forEach((header) => htmlParts.push(`<th>${header}</th>`));
+        htmlParts.push("</tr></thead><tbody>");
+
+        i += 2;
+        while (i < lines.length) {
+          const row = lines[i].trim();
+          if (!row.includes("|")) break;
+          const cells = splitTableRow(row);
+          htmlParts.push("<tr>");
+          headers.forEach((_header, idx) => htmlParts.push(`<td>${cells[idx] || ""}</td>`));
+          htmlParts.push("</tr>");
+          i++;
+        }
+        i--;
+        htmlParts.push("</tbody></table>");
+        continue;
+      }
+
+      const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
+      if (headingMatch) {
+        closeList();
+        closeBlockquote();
+        const level = headingMatch[1].length;
+        htmlParts.push(`<h${level}>${headingMatch[2]}</h${level}>`);
+        continue;
+      }
+
+      if (/^([-*_])\s*\1\s*\1+$/.test(trimmed)) {
+        closeList();
+        closeBlockquote();
+        htmlParts.push("<hr>");
+        continue;
+      }
+
+      const bulletMatch = trimmed.match(/^[-+*]\s+(.+)$/);
+      if (bulletMatch) {
+        closeBlockquote();
+        if (!inList || listType !== "ul") {
+          closeList();
           htmlParts.push("<ul>");
           inList = true;
+          listType = "ul";
         }
-        htmlParts.push(`<li>${listMatch[1]}</li>`);
-      } else {
-        if (inList) {
-          htmlParts.push("</ul>");
-          inList = false;
-        }
-        if (line.trim() === "") continue;
-        if (line.startsWith("@@CODEBLOCK_")) htmlParts.push(line);
-        else htmlParts.push(`<p>${line}</p>`);
+        htmlParts.push(`<li>${bulletMatch[1]}</li>`);
+        continue;
       }
+
+      const orderedMatch = trimmed.match(/^(\d+)[.)]\s+(.+)$/);
+      if (orderedMatch) {
+        closeBlockquote();
+        if (!inList || listType !== "ol") {
+          closeList();
+          htmlParts.push("<ol>");
+          inList = true;
+          listType = "ol";
+        }
+        htmlParts.push(`<li>${orderedMatch[2]}</li>`);
+        continue;
+      }
+
+      if (trimmed.startsWith("&gt; ") || trimmed.startsWith("> ")) {
+        closeList();
+        if (!inBlockquote) {
+          htmlParts.push("<blockquote>");
+          inBlockquote = true;
+        }
+        htmlParts.push(`<p>${trimmed.replace(/^(&gt;|>)\s*/, "")}</p>`);
+        continue;
+      }
+
+      closeList();
+      closeBlockquote();
+      htmlParts.push(`<p>${trimmed}</p>`);
     }
-    if (inList) htmlParts.push("</ul>");
+    closeList();
+    closeBlockquote();
 
     let finalHtml = htmlParts.join("");
     codeBlocks.forEach((block, idx) => {
@@ -452,6 +565,16 @@
   function appendConfirmationBar(row, payload) {
     const bar = document.createElement("div");
     bar.className = "confirm-bar";
+    bar.style.alignItems = "center";
+    bar.style.flexWrap = "wrap";
+
+    if (payload.message) {
+      const label = document.createElement("span");
+      label.style.fontSize = "13px";
+      label.style.color = "var(--muted)";
+      label.textContent = payload.message;
+      bar.appendChild(label);
+    }
 
     const confirmBtn = document.createElement("button");
     confirmBtn.className = "btn btn-danger btn-sm";
@@ -463,6 +586,16 @@
         if (res.ok) {
           bar.remove();
           showToast("Task deleted.", "success");
+        }
+      } else if (payload.action === "delete_tasks" && Array.isArray(payload.target_ids) && payload.target_ids.length > 0) {
+        const res = await apiFetch("/api/tasks/bulk-delete", {
+          method: "POST",
+          body: JSON.stringify({ task_ids: payload.target_ids }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          bar.remove();
+          showToast(`Deleted ${data.deleted_count} task(s).`, "success");
         }
       }
     });
@@ -993,15 +1126,42 @@
       const res = await apiFetch("/api/tasks");
       if (!res.ok) return;
       const allTasks = await res.json();
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const now = new Date();
+      const todayStr = [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, "0"),
+        String(now.getDate()).padStart(2, "0"),
+      ].join("-");
+
+      const isTodayOrOverdue = (t) => t.status !== "done" && Boolean(t.due_date && t.due_date <= todayStr);
+      const isOverdue = (t) => t.status !== "done" && Boolean(t.due_date && t.due_date < todayStr);
+      const isUpcoming = (t) => t.status !== "done" && (!t.due_date || t.due_date > todayStr);
+      const isDone = (t) => t.status === "done";
+
+      const todayCount = allTasks.filter(isTodayOrOverdue).length;
+      const overdueCount = allTasks.filter(isOverdue).length;
+      const upcomingCount = allTasks.filter(isUpcoming).length;
+      const doneCount = allTasks.filter(isDone).length;
+      const totalCount = allTasks.length;
+
+      el("stat-total").textContent = String(totalCount);
+      el("stat-today").textContent = String(todayCount);
+      el("stat-overdue").textContent = String(overdueCount);
+      el("stat-overdue-wrap").classList.toggle("has-overdue", overdueCount > 0);
+
+      el("tab-count-today").textContent = String(todayCount);
+      el("tab-count-upcoming").textContent = String(upcomingCount);
+      el("tab-count-done").textContent = String(doneCount);
+
+      const circumference = 2 * Math.PI * 19; // ~119.38
+      const ratio = totalCount > 0 ? doneCount / totalCount : 0;
+      el("task-ring-arc").style.strokeDashoffset = String(circumference * (1 - ratio));
+      el("task-ring-text").textContent = `${doneCount}/${totalCount}`;
 
       const filtered = allTasks.filter((t) => {
-        if (activeTaskTab === "done") return t.status === "done";
-        if (t.status === "done") return false;
-        if (activeTaskTab === "today") {
-          return !t.due_date || t.due_date <= todayStr;
-        }
-        return t.due_date && t.due_date > todayStr;
+        if (activeTaskTab === "done") return isDone(t);
+        if (activeTaskTab === "today") return isTodayOrOverdue(t);
+        return isUpcoming(t);
       });
 
       const list = el("task-list");

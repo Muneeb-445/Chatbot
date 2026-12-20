@@ -26,8 +26,10 @@ _STEP_LABELS = {
     "create_task": "Creating task",
     "list_tasks": "Checking your tasks",
     "update_task": "Updating task",
+    "update_tasks": "Updating tasks",
     "complete_task": "Completing task",
     "delete_task": "Requesting task deletion",
+    "delete_tasks": "Requesting bulk task deletion",
 }
 
 
@@ -66,6 +68,21 @@ def run_agent_stream(
             elif chunk.type == "tool_calls":
                 requested_tool_calls = chunk.tool_calls
             elif chunk.type == "error":
+                if created_tasks or completed_actions:
+                    partial_note = (
+                        f"\n\nNote: {chunk.error_message} "
+                        f"(Completed before interruption: {', '.join(completed_actions)}.)"
+                    )
+                    final_text_parts.append(partial_note)
+                    metadata = {
+                        "tasks": created_tasks,
+                        "citations": citations,
+                        "confirmations": pending_confirmations,
+                    }
+                    yield ("token", {"text": partial_note})
+                    yield ("_result", {"text": "".join(final_text_parts), "metadata": metadata})
+                    yield ("done", metadata)
+                    return
                 yield ("error", {"message": chunk.error_message})
                 return
             elif chunk.type == "done":
@@ -116,6 +133,12 @@ def run_agent_stream(
             if "task" in result and isinstance(result["task"], dict):
                 created_tasks.append(result["task"])
                 yield ("task_created", {"task": result["task"]})
+
+            if "created_tasks" in result and isinstance(result["created_tasks"], list):
+                for t in result["created_tasks"]:
+                    if isinstance(t, dict):
+                        created_tasks.append(t)
+                        yield ("task_created", {"task": t})
 
             if "chunks" in result and isinstance(result["chunks"], list):
                 for ch in result["chunks"]:

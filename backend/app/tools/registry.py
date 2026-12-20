@@ -35,14 +35,20 @@ from app.tools.task_tools import (
     TASK_TOOL_SCHEMAS,
     CompleteTaskArgs,
     CreateTaskArgs,
+    CreateTasksArgs,
     DeleteTaskArgs,
+    DeleteTasksArgs,
     ListTasksArgs,
     UpdateTaskArgs,
+    UpdateTasksArgs,
     run_complete_task,
     run_create_task,
+    run_create_tasks,
     run_delete_task,
+    run_delete_tasks,
     run_list_tasks,
     run_update_task,
+    run_update_tasks,
 )
 
 ToolEntry = tuple[type[BaseModel], Callable[[Session, int, Any], dict]]
@@ -56,10 +62,13 @@ _REGISTRY: dict[str, ToolEntry] = {
     "search_documents": (SearchDocumentsArgs, run_search_documents),
     "summarize_document": (SummarizeDocumentArgs, run_summarize_document),
     "create_task": (CreateTaskArgs, run_create_task),
+    "create_tasks": (CreateTasksArgs, run_create_tasks),
     "list_tasks": (ListTasksArgs, run_list_tasks),
     "update_task": (UpdateTaskArgs, run_update_task),
+    "update_tasks": (UpdateTasksArgs, run_update_tasks),
     "complete_task": (CompleteTaskArgs, run_complete_task),
     "delete_task": (DeleteTaskArgs, run_delete_task),
+    "delete_tasks": (DeleteTasksArgs, run_delete_tasks),
 }
 
 
