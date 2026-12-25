@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,7 @@ from pypdf import PdfReader
 from app import database
 from app.models import Document
 from app.services.embeddings import embed_texts, get_documents_collection
+from app.logging_config import log_event
 
 logger = logging.getLogger("chatbot.rag")
 
@@ -40,6 +42,7 @@ def chunk_words(text: str, chunk_size: int = CHUNK_WORDS, overlap: int = CHUNK_O
 def process_pdf_document(document_id: int) -> None:
     """Background task: extract text per page, chunk, embed, and store in ChromaDB."""
     db = database.SessionLocal()
+    started = time.perf_counter()
     try:
         doc = db.query(Document).filter(Document.id == document_id).first()
         if doc is None:
@@ -90,9 +93,22 @@ def process_pdf_document(document_id: int) -> None:
         doc.status = "ready"
         doc.error_message = ""
         db.commit()
-        logger.info("Processed document id=%s (%d chunks)", doc.id, len(all_chunks))
+        log_event(
+            logger,
+            "info",
+            "document_processed",
+            "PDF document processing completed",
+            document_id=doc.id,
+            user_id=doc.user_id,
+            chunk_count=len(all_chunks),
+            page_count=doc.page_count,
+            duration_ms=round((time.perf_counter() - started) * 1000, 2),
+        )
     except Exception:
-        logger.exception("Failed processing document id=%s", document_id)
+        logger.exception(
+            "Failed processing PDF document",
+            extra={"event": "document_processing_failed", "document_id": document_id},
+        )
         doc = db.query(Document).filter(Document.id == document_id).first()
         if doc is not None:
             doc.status = "failed"

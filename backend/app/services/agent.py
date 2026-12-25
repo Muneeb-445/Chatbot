@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import Any, Iterator
 
 from sqlalchemy.orm import Session
 
 from app.services.llm import BaseLLM
 from app.tools.registry import execute_tool, get_tool_schemas
+from app.logging_config import log_event
 
 logger = logging.getLogger("chatbot.agent")
 
@@ -32,12 +34,12 @@ _STEP_LABELS = {
     "delete_tasks": "Requesting bulk task deletion",
 }
 
-
 def run_agent_stream(
     llm: BaseLLM,
     db: Session,
     user_id: int,
     messages: list[dict[str, Any]],
+    conversation_id: int | None = None,
 ) -> Iterator[tuple[str, dict[str, Any]]]:
     """Run the streaming tool-calling loop up to MAX_AGENT_STEPS.
 
@@ -53,9 +55,11 @@ def run_agent_stream(
     pending_confirmations: list[dict[str, Any]] = []
     completed_actions: list[str] = []
     failed_actions: list[str] = []
+    setattr(llm, "_conversation_id", conversation_id)
 
     for step in range(1, MAX_AGENT_STEPS + 1):
         yield ("status", {"state": "thinking", "step": step})
+        step_started = time.perf_counter()
 
         step_text_parts: list[str] = []
         requested_tool_calls = None
@@ -90,6 +94,18 @@ def run_agent_stream(
 
         if not requested_tool_calls:
             # Model finished with a normal text response
+            log_event(
+                logger,
+                "info",
+                "agent_completed",
+                "Agent completed normally",
+                user_id=user_id,
+                conversation_id=conversation_id,
+                step=step,
+                duration_ms=round((time.perf_counter() - step_started) * 1000, 2),
+                tool_calls=len(completed_actions),
+                failed_tool_calls=len(failed_actions),
+            )
             metadata = {
                 "tasks": created_tasks,
                 "citations": citations,
@@ -126,8 +142,29 @@ def run_agent_stream(
 
             if "error" in result:
                 failed_actions.append(f"{tc.name}: {result['error']}")
+                log_event(
+                    logger,
+                    "warning",
+                    "agent_tool_failed",
+                    "Agent tool execution failed",
+                    user_id=user_id,
+                    conversation_id=conversation_id,
+                    tool_name=tc.name,
+                    step=step,
+                    error=result["error"],
+                )
             else:
                 completed_actions.append(tc.name)
+                log_event(
+                    logger,
+                    "info",
+                    "agent_tool_completed",
+                    "Agent tool execution completed",
+                    user_id=user_id,
+                    conversation_id=conversation_id,
+                    tool_name=tc.name,
+                    step=step,
+                )
 
             # Collect rich UI metadata from tool outputs
             if "task" in result and isinstance(result["task"], dict):

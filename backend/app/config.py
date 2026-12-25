@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     CHAT_RATE_LIMIT_PER_MIN: int = 30
     MAX_MESSAGE_CHARS: int = 8000
     CORS_ORIGINS: str = "http://localhost:8000,http://127.0.0.1:8000"
+    LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    LOG_FORMAT: Literal["json", "text"] = "json"
 
     @field_validator("DATABASE_URL", mode="after")
     @classmethod

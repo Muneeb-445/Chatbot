@@ -11,6 +11,7 @@ import chromadb
 from sentence_transformers import SentenceTransformer
 
 from app.config import get_settings
+from app.logging_config import log_event
 
 logger = logging.getLogger("chatbot.embeddings")
 
@@ -20,8 +21,22 @@ EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
 @lru_cache(maxsize=1)
 def _get_model() -> SentenceTransformer:
     """Load the local sentence-transformers model once and cache it."""
-    logger.info("Loading embedding model: %s", EMBEDDING_MODEL_NAME)
-    return SentenceTransformer(EMBEDDING_MODEL_NAME)
+    log_event(
+        logger,
+        "info",
+        "embedding_model_loading",
+        "Loading embedding model",
+        model=EMBEDDING_MODEL_NAME,
+    )
+    model = SentenceTransformer(EMBEDDING_MODEL_NAME)
+    log_event(
+        logger,
+        "info",
+        "embedding_model_loaded",
+        "Embedding model loaded",
+        model=EMBEDDING_MODEL_NAME,
+    )
+    return model
 
 
 def embed_texts(texts: list[str]) -> list[list[float]]:

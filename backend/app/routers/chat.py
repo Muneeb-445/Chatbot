@@ -2,6 +2,7 @@
 
 import json
 import logging
+import time
 from datetime import datetime
 from typing import Iterator
 
@@ -16,6 +17,7 @@ from app.schemas import ChatRequest
 from app.security import chat_rate_limiter, get_current_user
 from app.services.agent import run_agent_stream
 from app.services.llm import get_llm
+from app.logging_config import clear_log_context, log_event, set_log_context
 
 logger = logging.getLogger("chatbot.chat")
 
@@ -183,12 +185,30 @@ def chat_stream(
     conv_id = conv.id
     conv_title = conv.title
     user_id = current_user.id
+    chat_started = time.perf_counter()
+
+    log_event(
+        logger,
+        "info",
+        "chat_started",
+        "Chat request started",
+        user_id=user_id,
+        conversation_id=conv_id,
+        message_chars=len(payload.message),
+    )
 
     def event_generator() -> Iterator[str]:
+        tokens = set_log_context(user_id=user_id, conversation_id=conv_id)
         yield _sse_event("conversation", {"id": conv_id, "title": conv_title})
         stream_db = database.SessionLocal()
         try:
-            for event_name, data in run_agent_stream(llm, stream_db, user_id, llm_messages):
+            for event_name, data in run_agent_stream(
+                llm,
+                stream_db,
+                user_id,
+                llm_messages,
+                conversation_id=conv_id,
+            ):
                 if event_name == "_result":
                     assistant_text = data.get("text", "").strip()
                     if assistant_text:
@@ -209,6 +229,17 @@ def chat_stream(
                     yield _sse_event(event_name, data)
         finally:
             stream_db.close()
+            duration_ms = round((time.perf_counter() - chat_started) * 1000, 2)
+            log_event(
+                logger,
+                "info",
+                "chat_completed",
+                "Chat stream completed",
+                user_id=user_id,
+                conversation_id=conv_id,
+                duration_ms=duration_ms,
+            )
+            clear_log_context(tokens)
 
     return StreamingResponse(
         event_generator(),

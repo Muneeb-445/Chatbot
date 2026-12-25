@@ -15,6 +15,7 @@ from typing import Any, Iterator
 from groq import APIConnectionError, APIStatusError, AuthenticationError, Groq, RateLimitError
 
 from app.config import get_settings
+from app.logging_config import log_event
 
 logger = logging.getLogger("chatbot.llm")
 
@@ -456,6 +457,7 @@ class GroqLLM(BaseLLM):
     ) -> Iterator[LLMChunk]:
         max_retries = 3
         backoff = 1.0
+        started = time.perf_counter()
 
         for attempt in range(max_retries):
             try:
@@ -510,10 +512,34 @@ class GroqLLM(BaseLLM):
                     yield LLMChunk(type="tool_calls", tool_calls=completed)
                 else:
                     yield LLMChunk(type="done")
+                log_event(
+                    logger,
+                    "info",
+                    "llm_completed",
+                    "LLM provider request completed",
+                    provider="groq",
+                    model=self.model,
+                    conversation_id=getattr(self, "_conversation_id", None),
+                    attempt=attempt + 1,
+                    duration_ms=round((time.perf_counter() - started) * 1000, 2),
+                    tool_call_count=len(completed) if tool_acc else 0,
+                    streaming=True,
+                )
                 return
 
             except RateLimitError:
-                logger.warning("Groq rate limit (429) on attempt %d/%d", attempt + 1, max_retries)
+                log_event(
+                    logger,
+                    "warning",
+                    "llm_rate_limited",
+                    "LLM provider was rate limited",
+                    provider="groq",
+                    model=self.model,
+                    conversation_id=getattr(self, "_conversation_id", None),
+                    attempt=attempt + 1,
+                    max_attempts=max_retries,
+                    status_code=429,
+                )
                 if attempt < max_retries - 1:
                     time.sleep(backoff)
                     backoff *= 2
@@ -524,21 +550,48 @@ class GroqLLM(BaseLLM):
                 )
                 return
             except AuthenticationError:
-                logger.error("Groq authentication failed")
+                log_event(
+                    logger,
+                    "error",
+                    "llm_authentication_failed",
+                    "LLM provider authentication failed",
+                    provider="groq",
+                    model=self.model,
+                    conversation_id=getattr(self, "_conversation_id", None),
+                )
                 yield LLMChunk(
                     type="error",
                     error_message="Groq API key is invalid. Please check GROQ_API_KEY in your .env file.",
                 )
                 return
             except APIConnectionError:
-                logger.warning("Groq connection error")
+                log_event(
+                    logger,
+                    "warning",
+                    "llm_connection_failed",
+                    "LLM provider connection failed",
+                    provider="groq",
+                    model=self.model,
+                    conversation_id=getattr(self, "_conversation_id", None),
+                    attempt=attempt + 1,
+                )
                 yield LLMChunk(
                     type="error",
                     error_message="Could not reach the AI service. Please check your internet connection.",
                 )
                 return
             except APIStatusError as exc:
-                logger.warning("Groq API error status=%s body=%s", exc.status_code, getattr(exc, "message", ""))
+                log_event(
+                    logger,
+                    "warning",
+                    "llm_api_error",
+                    "LLM provider returned an error",
+                    provider="groq",
+                    model=self.model,
+                    conversation_id=getattr(self, "_conversation_id", None),
+                    status_code=exc.status_code,
+                    attempt=attempt + 1,
+                )
                 # Retry 400 tool_use_failed using non-streaming mode, which is more reliable for parallel/batch tool calls
                 if exc.status_code == 400 and tools and attempt < max_retries - 1:
                     try:
@@ -567,7 +620,16 @@ class GroqLLM(BaseLLM):
                             yield LLMChunk(type="done")
                             return
                     except Exception:
-                        logger.warning("Groq non-streaming fallback attempt %d failed", attempt + 1)
+                        log_event(
+                            logger,
+                            "warning",
+                            "llm_fallback_failed",
+                            "LLM non-streaming fallback failed",
+                            provider="groq",
+                            model=self.model,
+                            conversation_id=getattr(self, "_conversation_id", None),
+                            attempt=attempt + 1,
+                        )
                         continue
                 yield LLMChunk(
                     type="error",
@@ -575,7 +637,16 @@ class GroqLLM(BaseLLM):
                 )
                 return
             except Exception:
-                logger.exception("Unexpected error during Groq streaming")
+                logger.exception(
+                    "Unexpected error during Groq streaming",
+                    extra={
+                        "event": "llm_unexpected_error",
+                        "provider": "groq",
+                        "model": self.model,
+                        "conversation_id": getattr(self, "_conversation_id", None),
+                        "attempt": attempt + 1,
+                    },
+                )
                 yield LLMChunk(
                     type="error",
                     error_message="Something went wrong while generating a reply. Please try again.",
