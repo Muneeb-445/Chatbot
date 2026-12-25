@@ -1,0 +1,166 @@
+"""Chat orchestration: conversation history, context building, and reply persistence."""
+
+import json
+import logging
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.ai.agent import run_agent_stream
+from app.ai.llm.base import BaseLLM
+from app.ai.llm.factory import get_llm
+from app.ai.prompts import build_system_prompt
+from app.core.exceptions import ConfigurationError, RateLimitedError
+from app.core.logging_config import clear_log_context, log_event, set_log_context
+from app.core.rate_limit import chat_rate_limiter
+from app.db import session as db_session
+from app.db.base import utcnow
+from app.db.models import Message
+from app.repositories import conversations as conversation_repo
+from app.repositories import memories as memory_repo
+from app.services.conversations import get_conversation
+
+logger = logging.getLogger("chatbot.chat")
+
+RECENT_MESSAGE_LIMIT = 12
+
+
+@dataclass
+class ChatTurn:
+    """Everything needed to stream one reply after the request's session is closed."""
+
+    llm: BaseLLM
+    user_id: int
+    conversation_id: int
+    conversation_title: str
+    messages: list[dict[str, Any]]
+    started: float
+
+
+def _make_title(first_message: str) -> str:
+    """Auto-generate a short conversation title from the first user message."""
+    cleaned = " ".join(first_message.strip().split())
+    if len(cleaned) <= 48:
+        return cleaned or "New conversation"
+    return cleaned[:48].rsplit(" ", 1)[0] + "..."
+
+
+def _summarize_older_messages(older: list[Message]) -> str:
+    """Create a concise running summary of older messages to keep context bounded."""
+    snippets = []
+    for m in older[-10:]:
+        role_label = "User" if m.role == "user" else "Assistant"
+        text = " ".join(m.content.split())
+        if len(text) > 100:
+            text = text[:100].rsplit(" ", 1)[0] + "..."
+        snippets.append(f"{role_label}: {text}")
+    return " | ".join(snippets)
+
+
+def start_turn(
+    db: Session, user_id: int, message: str, conversation_id: int | None = None
+) -> ChatTurn:
+    """Save the user's message and prepare the LLM context for the reply."""
+    if not chat_rate_limiter.allow(user_id):
+        raise RateLimitedError(
+            "You are sending messages too quickly. Please wait a moment and try again."
+        )
+    try:
+        llm = get_llm()
+    except RuntimeError as exc:
+        raise ConfigurationError(str(exc)) from exc
+
+    if conversation_id is not None:
+        conversation = get_conversation(db, user_id, conversation_id)
+    else:
+        conversation = conversation_repo.add(db, user_id, _make_title(message))
+        db.commit()
+        db.refresh(conversation)
+
+    conversation_repo.add_message(db, user_id, conversation.id, "user", message)
+    conversation.updated_at = utcnow()
+    db.commit()
+
+    # Keep the context bounded: a digest of older messages plus the recent window
+    recent = conversation_repo.list_messages(db, user_id, conversation.id)
+    if len(recent) > RECENT_MESSAGE_LIMIT:
+        conversation.summary = _summarize_older_messages(recent[:-RECENT_MESSAGE_LIMIT])
+        recent = recent[-RECENT_MESSAGE_LIMIT:]
+        db.commit()
+
+    system_prompt = build_system_prompt(
+        memories=memory_repo.list_contents(db, user_id), summary=conversation.summary
+    )
+    messages = [{"role": "system", "content": system_prompt}]
+    messages += [{"role": m.role, "content": m.content} for m in recent]
+
+    turn = ChatTurn(
+        llm=llm,
+        user_id=user_id,
+        conversation_id=conversation.id,
+        conversation_title=conversation.title,
+        messages=messages,
+        started=time.perf_counter(),
+    )
+    log_event(
+        logger,
+        "info",
+        "chat_started",
+        "Chat request started",
+        user_id=user_id,
+        conversation_id=turn.conversation_id,
+        message_chars=len(message),
+    )
+    return turn
+
+
+def stream_reply(turn: ChatTurn) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Run the agent, yielding (event name, data) pairs and saving the final reply."""
+    tokens = set_log_context(user_id=turn.user_id, conversation_id=turn.conversation_id)
+    yield "conversation", {"id": turn.conversation_id, "title": turn.conversation_title}
+    db = db_session.SessionLocal()
+    try:
+        for event_name, data in run_agent_stream(
+            turn.llm,
+            db,
+            turn.user_id,
+            turn.messages,
+            conversation_id=turn.conversation_id,
+        ):
+            if event_name == "_result":
+                _save_reply(db, turn, data)
+            else:
+                yield event_name, data
+    finally:
+        db.close()
+        log_event(
+            logger,
+            "info",
+            "chat_completed",
+            "Chat stream completed",
+            user_id=turn.user_id,
+            conversation_id=turn.conversation_id,
+            duration_ms=round((time.perf_counter() - turn.started) * 1000, 2),
+        )
+        clear_log_context(tokens)
+
+
+def _save_reply(db: Session, turn: ChatTurn, result: dict[str, Any]) -> None:
+    text = result.get("text", "").strip()
+    if not text:
+        return
+    conversation_repo.add_message(
+        db,
+        turn.user_id,
+        turn.conversation_id,
+        "assistant",
+        text,
+        metadata_json=json.dumps(result.get("metadata", {})),
+    )
+    conversation = conversation_repo.get(db, turn.user_id, turn.conversation_id)
+    if conversation is not None:
+        conversation.updated_at = utcnow()
+    db.commit()

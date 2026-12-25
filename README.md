@@ -51,7 +51,7 @@ Open **http://localhost:8000** in your browser, create an account, and start cha
 *(Optional)* Seed a demo user (`demo@example.com` / `DemoUser123`) with sample notes and tasks:
 ```bash
 cd backend
-python seed.py
+python -m scripts.seed
 ```
 
 ---
@@ -77,10 +77,10 @@ Run the full `pytest` suite (uses `MockLLM`, no network or API key required):
 pytest -v
 ```
 
-Run the 20-case evaluation script (works in `mock` mode or `groq` mode):
+Run the 24-case evaluation script (works in `mock` mode or `groq` mode):
 ```bash
 cd backend
-python eval.py
+python -m scripts.eval
 ```
 
 ## Database Migrations

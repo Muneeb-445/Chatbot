@@ -1,25 +1,20 @@
 """FastAPI application entry point."""
 
 import logging
-import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.config import PROJECT_ROOT, get_settings
-from app.database import init_db
-from app.logging_config import (
-    clear_log_context,
-    configure_logging,
-    log_event,
-    sanitize_request_id,
-    set_log_context,
-)
-from app.routers import auth, chat, conversations, documents, memories, notes, tasks
+from app.api.errors import register_error_handlers
+from app.api.middleware import register_request_middleware
+from app.api.routers import auth, chat, conversations, documents, memories, notes, tasks
+from app.core.config import PROJECT_ROOT, get_settings
+from app.core.logging_config import configure_logging, log_event
+from app.db.migrate import init_db
 
 logger = logging.getLogger("chatbot")
 
@@ -68,61 +63,8 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    @application.middleware("http")
-    async def request_logging_and_security(request: Request, call_next):
-        request_id = sanitize_request_id(request.headers.get("X-Request-ID"))
-        tokens = set_log_context(request_id=request_id)
-        started = time.perf_counter()
-        try:
-            response = await call_next(request)
-        except Exception:
-            duration_ms = round((time.perf_counter() - started) * 1000, 2)
-            log_event(
-                logger,
-                "error",
-                "http_request_failed",
-                "Unhandled HTTP request failure",
-                method=request.method,
-                path=request.url.path,
-                duration_ms=duration_ms,
-            )
-            raise
-        else:
-            duration_ms = round((time.perf_counter() - started) * 1000, 2)
-            log_event(
-                logger,
-                "info",
-                "http_request_completed",
-                "HTTP request completed",
-                method=request.method,
-                path=request.url.path,
-                status_code=response.status_code,
-                duration_ms=duration_ms,
-            )
-        finally:
-            clear_log_context(tokens)
-
-        response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-        response.headers["X-Request-ID"] = request_id
-        return response
-
-    @application.exception_handler(Exception)
-    async def unhandled_exception_handler(request: Request, exc: Exception):
-        logger.exception(
-            "Unhandled error",
-            extra={
-                "event": "http_unhandled_exception",
-                "method": request.method,
-                "path": request.url.path,
-                "exception_type": type(exc).__name__,
-            },
-        )
-        return JSONResponse(
-            status_code=500,
-            content={"detail": "Something went wrong on the server. Please try again."},
-        )
+    register_request_middleware(application)
+    register_error_handlers(application)
 
     application.include_router(auth.router)
     application.include_router(chat.router)
