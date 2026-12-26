@@ -7,6 +7,9 @@ from sqlalchemy import inspect
 from app.core.config import PROJECT_ROOT, get_settings
 from app.db import session as db_session
 
+# The migration matching databases created before Alembic was added. Never change it.
+BASELINE_REVISION = "20261214_001"
+
 
 def init_db() -> None:
     """Apply Alembic migrations to the configured database."""
@@ -20,9 +23,9 @@ def init_db() -> None:
     has_existing_tables = inspector.has_table("users")
 
     # Databases created by an earlier version used Base.metadata.create_all().
-    # Stamp those databases with the baseline migration because their schema
-    # predates Alembic and already represents the initial model state.
+    # Their schema matches the baseline migration, so record only that one as
+    # done. Stamping "head" would mark later migrations as applied without
+    # running them.
     if not has_alembic_table and has_existing_tables:
-        command.stamp(config, "head")
-    else:
-        command.upgrade(config, "head")
+        command.stamp(config, BASELINE_REVISION)
+    command.upgrade(config, "head")
