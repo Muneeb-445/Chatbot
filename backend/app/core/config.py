@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # This file lives at backend/app/core/config.py
@@ -34,11 +34,12 @@ class Settings(BaseSettings):
 
     # Storage
     DATABASE_URL: str = ""
+    REDIS_URL: str = "redis://127.0.0.1:6379/0"
     UPLOAD_DIR: str = str(BACKEND_DIR / "data" / "uploads")
 
     # Limits & CORS
     MAX_UPLOAD_MB: int = 20
-    CHAT_RATE_LIMIT_PER_MIN: int = 30
+    CHAT_RATE_LIMIT_PER_MIN: int = Field(default=30, ge=1)
     MAX_MESSAGE_CHARS: int = 8000
     CORS_ORIGINS: str = "http://localhost:8000,http://127.0.0.1:8000"
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"

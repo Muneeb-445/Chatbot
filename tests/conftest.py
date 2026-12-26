@@ -1,16 +1,22 @@
-"""Shared fixtures. Tests run on the chatbot_test database in the Docker container."""
+"""Shared fixtures. Tests use the chatbot_test database and Redis database 15 in Docker."""
 
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from redis import ConnectionError as RedisConnectionError
 from sqlalchemy.exc import OperationalError
 
 from app.core.config import get_settings
-from app.core.rate_limit import chat_rate_limiter, login_rate_limiter
+from app.core.redis_client import get_redis
 from app.db import session as db_session
 from app.db.migrate import init_db
-from app.db.testing import erase_database, get_test_database_url
+from app.db.testing import (
+    erase_database,
+    erase_redis,
+    get_test_database_url,
+    get_test_redis_url,
+)
 
 
 @pytest.fixture(scope="session")
@@ -24,7 +30,25 @@ def test_database_url() -> str:
 
 
 @pytest.fixture()
-def isolated_db(test_database_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def isolated_redis(monkeypatch: pytest.MonkeyPatch):
+    """Point the app at an empty Redis database."""
+    redis_url = get_test_redis_url()
+    try:
+        erase_redis(redis_url)
+    except RedisConnectionError as exc:
+        pytest.exit(f"Test Redis unavailable. Run: docker compose up -d\n{exc}", returncode=1)
+    monkeypatch.setenv("REDIS_URL", redis_url)
+    get_settings.cache_clear()
+    get_redis.cache_clear()
+    yield
+    get_settings.cache_clear()
+    get_redis.cache_clear()
+
+
+@pytest.fixture()
+def isolated_db(
+    isolated_redis, test_database_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     """Point the app at an empty, freshly migrated database and a new upload folder."""
     monkeypatch.setenv("DATABASE_URL", test_database_url)
     monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "uploads"))
@@ -32,8 +56,6 @@ def isolated_db(test_database_url: str, tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.setenv("SECRET_KEY", "test-secret-key-12345")
 
     get_settings.cache_clear()
-    login_rate_limiter._attempts.clear()
-    chat_rate_limiter._hits.clear()
 
     db_session.bind_database(test_database_url)
     erase_database(test_database_url)

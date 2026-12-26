@@ -19,10 +19,11 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 def _client_ip(request: Request) -> str:
-    """Extract client IP address safely."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    """Return the address of the connection.
+
+    Never read X-Forwarded-For here: anyone can fake it. Behind a proxy, Uvicorn
+    sets the visitor's address when started with --forwarded-allow-ips.
+    """
     return request.client.host if request.client else "unknown"
 
 

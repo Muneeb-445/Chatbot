@@ -1,5 +1,8 @@
 """Stage 1 tests: authentication, validation, rate limiting, and account deletion."""
 
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+
 from fastapi.testclient import TestClient
 
 
@@ -93,3 +96,33 @@ def test_delete_account_requires_password(client: TestClient):
     ok = client.request("DELETE", "/api/auth/account", json={"password": "Password1"}, headers=headers)
     assert ok.status_code == 200
     assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+
+def test_fake_forwarded_headers_do_not_give_extra_attempts(client: TestClient):
+    client.post("/api/auth/register", json={"email": "ali@example.com", "password": "Password1"})
+
+    codes = [
+        client.post(
+            "/api/auth/login",
+            json={"email": "ali@example.com", "password": "WrongPassword1"},
+            headers={"X-Forwarded-For": f"1.1.1.{i}"},
+        ).status_code
+        for i in range(7)
+    ]
+
+    assert codes == [401] * 5 + [429] * 2
+
+
+def test_simultaneous_guesses_do_not_exceed_the_limit(client: TestClient):
+    client.post("/api/auth/register", json={"email": "ali@example.com", "password": "Password1"})
+
+    def guess(_):
+        return client.post(
+            "/api/auth/login",
+            json={"email": "ali@example.com", "password": "WrongPassword1"},
+        ).status_code
+
+    with ThreadPoolExecutor(20) as pool:
+        codes = Counter(pool.map(guess, range(40)))
+
+    assert codes == {401: 5, 429: 35}

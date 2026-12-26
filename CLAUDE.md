@@ -7,8 +7,8 @@ AI personal assistant: streaming chat with a tool-calling agent, long-term memor
 Run from the repository root with the virtual environment active, unless noted.
 
 ```powershell
-docker compose up -d --wait                        # start PostgreSQL on port 5434; needed by everything below
-pytest                                             # all tests (MockLLM, chatbot_test database)
+docker compose up -d --wait                        # start PostgreSQL (5434) and Redis (6379); needed by everything below
+pytest                                             # all tests (MockLLM, chatbot_test database, Redis database 15)
 python -m alembic upgrade head                     # apply migrations
 python -m alembic revision -m "describe change"    # new migration
 cd backend; uvicorn app.main:app --reload          # run the app on http://localhost:8000
@@ -25,7 +25,7 @@ ChatBot/
 ├── backend/
 │   ├── app/
 │   │   ├── main.py                 # app creation only
-│   │   ├── core/                   # config, security, logging_config, exceptions, rate_limit
+│   │   ├── core/                   # config, security, logging_config, exceptions, rate_limit, redis_client
 │   │   ├── api/                    # router / controller layer
 │   │   │   ├── deps.py             # get_db, get_current_user
 │   │   │   ├── errors.py           # maps app exceptions to HTTP status codes
@@ -38,7 +38,7 @@ ChatBot/
 │   │   │   ├── base.py             # Base, utcnow
 │   │   │   ├── session.py          # engine, SessionLocal, bind_database
 │   │   │   ├── migrate.py          # init_db(): runs Alembic at startup
-│   │   │   ├── testing.py          # erases and locates the chatbot_test database
+│   │   │   ├── testing.py          # erases and locates the test PostgreSQL and Redis databases
 │   │   │   └── models/             # SQLAlchemy tables, per feature
 │   │   ├── ingestion/              # data ingestion layer
 │   │   │   ├── pipeline.py         # chunk -> embed
@@ -54,7 +54,7 @@ ChatBot/
 │   └── scripts/                    # seed.py, eval.py
 ├── alembic/
 ├── docker/postgres/init/           # runs once, when the database volume is created
-├── docker-compose.yml              # PostgreSQL + pgvector
+├── docker-compose.yml              # PostgreSQL + pgvector, Redis
 ├── frontend/
 │   ├── index.html
 │   ├── css/styles.css
@@ -104,6 +104,8 @@ AI tool ──┘       │
 | Original PDFs | `UPLOAD_DIR` | `backend/data/uploads/<user_id>/` |
 
 - Never commit `data/` or `.env`.
+- Redis (`REDIS_URL`) holds only rate limit counters, which expire by themselves. Keep it optional at runtime: chat is allowed and sign-in uses per-process limits while it is down.
+- Never read `X-Forwarded-For` in application code; it can be faked. Uvicorn's `--forwarded-allow-ips` handles trusted proxies.
 - Never run `docker compose down -v`; it deletes the database. Ports 5432 and 5433 belong to other PostgreSQL servers.
 - Deleting a document or user removes its chunks through `ON DELETE CASCADE`. `services/documents.py` also deletes a document's file.
 - Embeddings are `vector(384)`, searched exactly with cosine distance. Changing the model needs a migration and re-embedding. Consider an HNSW index at tens of thousands of vectors.

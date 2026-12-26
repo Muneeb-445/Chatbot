@@ -3,7 +3,7 @@
 Run from backend/:
     python -m scripts.eval
 
-Uses the chatbot_test database, which is erased first.
+Uses the chatbot_test database and Redis database 15, which are erased first.
 """
 
 from __future__ import annotations
@@ -18,7 +18,12 @@ from fastapi.testclient import TestClient
 from app.core.config import get_settings
 from app.db import session as db_session
 from app.db.migrate import init_db
-from app.db.testing import erase_database, get_test_database_url
+from app.db.testing import (
+    erase_database,
+    erase_redis,
+    get_test_database_url,
+    get_test_redis_url,
+)
 from app.main import create_app
 
 
@@ -82,10 +87,13 @@ def run_eval() -> int:
 
         database_url = get_test_database_url()
         os.environ["DATABASE_URL"] = database_url
+        redis_url = get_test_redis_url()
+        os.environ["REDIS_URL"] = redis_url
         os.environ["UPLOAD_DIR"] = str(tmp_path / "uploads")
         get_settings.cache_clear()
 
         erase_database(database_url)
+        erase_redis(redis_url)
         db_session.bind_database(database_url)
         init_db()
 

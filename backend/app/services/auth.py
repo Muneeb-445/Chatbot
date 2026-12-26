@@ -30,16 +30,16 @@ def register(db: Session, email: str, password: str) -> tuple[User, str]:
 
 
 def login(db: Session, email: str, password: str, client_ip: str) -> tuple[User, str]:
-    """Check credentials, limiting failed attempts per email and IP."""
-    if login_rate_limiter.is_blocked(email, client_ip):
+    """Check credentials, limiting failed attempts."""
+    attempt_id = login_rate_limiter.start_attempt(email, client_ip)
+    if attempt_id is None:
         raise RateLimitedError(
             "Too many failed sign-in attempts. Please wait 15 minutes and try again."
         )
     user = user_repo.get_by_email(db, email)
     if user is None or not verify_password(password, user.hashed_password):
-        login_rate_limiter.record_failure(email, client_ip)
         raise AuthenticationError("Incorrect email or password.")
-    login_rate_limiter.reset(email, client_ip)
+    login_rate_limiter.attempt_succeeded(email, client_ip, attempt_id)
     return user, create_access_token(user.id, user.email)
 
 

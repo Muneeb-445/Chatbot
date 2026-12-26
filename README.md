@@ -1,6 +1,6 @@
 # AI Personal Assistant with Document Intelligence
 
-A full-stack personal AI assistant built with **FastAPI**, **SQLAlchemy**, **PostgreSQL + pgvector**, **sentence-transformers**, **Groq API**, and a minimalist vanilla **HTML/CSS/JS** frontend.
+A full-stack personal AI assistant built with **FastAPI**, **SQLAlchemy**, **PostgreSQL + pgvector**, **Redis**, **sentence-transformers**, **Groq API**, and a minimalist vanilla **HTML/CSS/JS** frontend.
 
 ## Core Features
 
@@ -51,15 +51,15 @@ DATABASE_URL=postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.
 
 `DATABASE_URL` must come after the `POSTGRES_` lines. Use only letters and digits in the password, because it becomes part of a URL. To use Groq, see below.
 
-### 3. Start the database
+### 3. Start PostgreSQL and Redis
 
-With Docker Desktop running, start PostgreSQL with pgvector from the project root. It listens on port **5434**:
+With Docker Desktop running, start both from the project root. PostgreSQL with pgvector listens on port **5434**, and Redis, which holds the rate limit counters, on **6379**:
 
 ```bash
 docker compose up -d --wait
 ```
 
-Stop it with `docker compose stop`. **Never run `docker compose down -v`: it permanently deletes the database.**
+Stop them with `docker compose stop`. **Never run `docker compose down -v`: it permanently deletes the database.**
 
 ### 4. Run the application
 
@@ -94,7 +94,7 @@ python -m scripts.seed
 
 ## Running Tests and Evaluation
 
-Tests and the evaluation script need the database container to be running. They use a separate `chatbot_test` database and erase it each time; your data is not touched.
+Tests and the evaluation script need both containers to be running. They use a separate `chatbot_test` database and Redis database 15, and erase them each time; your data is not touched.
 
 Run the full `pytest` suite (uses `MockLLM`, no API key required):
 ```bash
@@ -132,8 +132,35 @@ container and run `pg_restore -U $POSTGRES_USER -d $POSTGRES_DB --clean --if-exi
 
 ---
 
+## Rate Limits
+
+| Limit | Value |
+|---|---|
+| Chat messages per user | 30 per minute; change it with `CHAT_RATE_LIMIT_PER_MIN` in `.env` |
+| Failed sign-ins per email and IP address | 5 per 15 minutes |
+| Failed sign-ins per email, from any IP address | 20 per 15 minutes |
+
+The counters are in Redis, so all application instances share them. To use another Redis server, set `REDIS_URL`
+(default `redis://127.0.0.1:6379/0`). While Redis is unavailable, chat is not limited, and each instance limits
+sign-ins by itself.
+
+### Running behind a proxy
+
+Behind a proxy such as Nginx, tell Uvicorn the proxy's address so it can find each visitor's real IP address:
+
+```bash
+uvicorn app.main:app --forwarded-allow-ips="10.0.0.5"
+```
+
+Without it, all visitors appear to share the proxy's IP address. Never use `"*"` if the application can be reached
+directly, because visitors could then fake their IP address. By default, Uvicorn trusts only `127.0.0.1`, so requests
+sent from the same computer can still set `X-Forwarded-For`.
+
+---
+
 ## Troubleshooting
 
+- **Log shows `rate_limit_redis_unavailable`:** Redis is not running. Run `docker compose up -d --wait`.
 - **Connection refused on port 5434:** The database is not running. Start Docker Desktop, then run `docker compose up -d --wait`.
 - **`DATABASE_URL must be set`:** Add the PostgreSQL settings from the Quick Start to `.env`.
 
