@@ -25,5 +25,6 @@ def load_pdf(path: Path) -> LoadedDocument:
     reader = PdfReader(path)
     return LoadedDocument(
         page_count=len(reader.pages),
-        pages=((page.extract_text() or "") for page in reader.pages),
+        # PostgreSQL text cannot contain NUL characters, which some PDFs produce
+        pages=((page.extract_text() or "").replace("\x00", "") for page in reader.pages),
     )

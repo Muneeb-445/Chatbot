@@ -1,13 +1,14 @@
 # CLAUDE.md
 
-AI personal assistant: streaming chat with a tool-calling agent, long-term memories, notes, tasks, and PDF question answering (RAG). FastAPI + SQLAlchemy (SQLite) + ChromaDB backend, vanilla HTML/CSS/JS frontend. See `README.md` for setup and features.
+AI personal assistant: streaming chat with a tool-calling agent, long-term memories, notes, tasks, and PDF question answering (RAG). FastAPI + SQLAlchemy + PostgreSQL (pgvector) backend, vanilla HTML/CSS/JS frontend. See `README.md` for setup and features.
 
 ## Commands
 
 Run from the repository root with the virtual environment active, unless noted.
 
 ```powershell
-pytest                                             # all tests, offline (MockLLM)
+docker compose up -d --wait                        # start PostgreSQL on port 5434; needed by everything below
+pytest                                             # all tests (MockLLM, chatbot_test database)
 python -m alembic upgrade head                     # apply migrations
 python -m alembic revision -m "describe change"    # new migration
 cd backend; uvicorn app.main:app --reload          # run the app on http://localhost:8000
@@ -37,21 +38,23 @@ ChatBot/
 │   │   │   ├── base.py             # Base, utcnow
 │   │   │   ├── session.py          # engine, SessionLocal, bind_database
 │   │   │   ├── migrate.py          # init_db(): runs Alembic at startup
+│   │   │   ├── testing.py          # erases and locates the chatbot_test database
 │   │   │   └── models/             # SQLAlchemy tables, per feature
 │   │   ├── ingestion/              # data ingestion layer
-│   │   │   ├── pipeline.py         # chunk -> embed -> store
+│   │   │   ├── pipeline.py         # chunk -> embed
 │   │   │   ├── chunker.py
 │   │   │   └── loaders/            # base.py, pdf.py, registry.py (file extension -> loader)
 │   │   ├── ai/
 │   │   │   ├── agent.py            # tool-calling loop
 │   │   │   ├── prompts.py          # system prompt
-│   │   │   ├── retrieval.py        # search side of RAG
 │   │   │   ├── llm/                # base.py, mock.py, groq.py, factory.py
 │   │   │   └── tools/              # registry + thin wrappers over services
-│   │   └── integrations/           # embeddings.py, vector_store.py, file_storage.py
+│   │   └── integrations/           # embeddings.py, file_storage.py
 │   ├── data/                       # runtime data, git-ignored
 │   └── scripts/                    # seed.py, eval.py
 ├── alembic/
+├── docker/postgres/init/           # runs once, when the database volume is created
+├── docker-compose.yml              # PostgreSQL + pgvector
 ├── frontend/
 │   ├── index.html
 │   ├── css/styles.css
@@ -79,9 +82,9 @@ AI tool ──┘       │
 - **Services** hold business rules and decide when to commit. They never import FastAPI. They raise errors from `core/exceptions.py`, which `api/errors.py` maps to HTTP responses.
 - **Repositories** only run queries. Queries on user-owned data are always filtered by `user_id`. They do not commit.
 - **Schemas and models** stay separate; endpoints always declare a `response_model`.
-- **AI tools** call the same services as routers, so each rule is written once. Document tools read through `ai/retrieval.py`.
-- **Ingestion** (slow, background writes) stays separate from **retrieval** (fast reads during chat).
-- **Integrations** are the only place that calls ChromaDB, the embedding model, or reads and writes uploaded files.
+- **AI tools** call the same services as routers, so each rule is written once. Document tools search through `services/documents.py`.
+- **Ingestion** turns files into embedded chunks and has no database access; `services/documents.py` stores and searches them.
+- **Integrations** are the only place that calls the embedding model or reads and writes uploaded files. Vector queries are ordinary database queries and belong in repositories.
 - Lower layers never import from higher ones.
 - Use `db_session.SessionLocal` through the module (`from app.db import session as db_session`), so tests can rebind the database.
 
@@ -95,16 +98,15 @@ AI tool ──┘       │
 
 ## Data storage
 
-Default locations, overridable in `.env`:
-
-| Data | Setting | Default |
+| Data | Setting | Location |
 |---|---|---|
-| Users, tasks, notes, document details | `DATABASE_URL` | `backend/data/chatbot.db` |
-| Vectors and chunk text | `CHROMA_PATH` | `backend/data/chroma/` |
+| All tables, including `notes.embedding` and `document_chunks` | `DATABASE_URL` (required) | PostgreSQL in Docker, volume `chatbot_postgres_data` |
 | Original PDFs | `UPLOAD_DIR` | `backend/data/uploads/<user_id>/` |
 
 - Never commit `data/` or `.env`.
-- Deleting a document must clean up all three places; `services/documents.py` does this.
+- Never run `docker compose down -v`; it deletes the database. Ports 5432 and 5433 belong to other PostgreSQL servers.
+- Deleting a document or user removes its chunks through `ON DELETE CASCADE`. `services/documents.py` also deletes a document's file.
+- Embeddings are `vector(384)`, searched exactly with cosine distance. Changing the model needs a migration and re-embedding. Consider an HNSW index at tens of thousands of vectors.
 - `documents.file_path` stores a key relative to `UPLOAD_DIR`, e.g. `12/<uuid>_report.pdf`. Older rows hold absolute paths or paths relative to `backend/`. Always go through `file_storage.resolve()`.
 
 ## Deliberately left out

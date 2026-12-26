@@ -39,7 +39,7 @@ def create_note(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Create a note and index it in ChromaDB."""
+    """Create a note and index it for semantic search."""
     return note_service.create_note(
         db, current_user.id, title=payload.title, body=payload.body, tags=payload.tags
     )
@@ -52,7 +52,7 @@ def update_note(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Edit a note owned by the current user and re-index its vector."""
+    """Edit a note owned by the current user and refresh its embedding."""
     return note_service.update_note(
         db, current_user.id, note_id, title=payload.title, body=payload.body, tags=payload.tags
     )
@@ -64,6 +64,6 @@ def delete_note(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Delete a note and remove its vector from ChromaDB."""
+    """Delete a note."""
     note_service.delete_note(db, current_user.id, note_id)
     return {"message": "Note deleted."}

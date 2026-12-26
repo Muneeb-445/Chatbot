@@ -9,4 +9,4 @@ venv/
 data/
 backend/data/
 *.db
-*.sqlite3
+*.dump

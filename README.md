@@ -1,13 +1,13 @@
 # AI Personal Assistant with Document Intelligence
 
-A full-stack personal AI assistant built with **FastAPI**, **SQLAlchemy (SQLite)**, **ChromaDB**, **sentence-transformers**, **Groq API**, and a minimalist vanilla **HTML/CSS/JS** frontend.
+A full-stack personal AI assistant built with **FastAPI**, **SQLAlchemy**, **PostgreSQL + pgvector**, **sentence-transformers**, **Groq API**, and a minimalist vanilla **HTML/CSS/JS** frontend.
 
 ## Core Features
 
 - **Authentication:** Email/password registration and sign-in with bcrypt password hashing, JWT authentication and token revocation, login rate limiting, and account deletion.
 - **Streaming Chat:** Server-Sent Events (SSE) responses with persistent conversation history, automatic titles, and bounded context with running summaries.
 - **Long-Term Memory:** Save, list, and delete personal facts and preferences, with filtering for sensitive values such as passwords and API keys.
-- **Notes & Semantic Search:** Create, edit, and search notes by meaning using local `all-MiniLM-L6-v2` embeddings and ChromaDB.
+- **Notes & Semantic Search:** Create, edit, and search notes by meaning using local `all-MiniLM-L6-v2` embeddings and pgvector.
 - **PDF Intelligence (RAG):** Upload PDFs (up to 20 MB), extract and chunk text with page numbers, retrieve relevant passages, and summarize documents with page citations.
 - **Tasks:** Create and manage tasks manually or through natural-language chat requests, including relative due dates such as `"tomorrow"`.
 - **Multi-Step Tool-Calling Agent:** The assistant can invoke tools and use their results in later steps, up to a maximum of eight steps per request.
@@ -35,11 +35,33 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Configure environment variables (optional)
+### 2. Configure the environment
 
-The app defaults to `LLM_MODE=mock`, so no `.env` file or Groq API key is needed for this quick start. To use Groq, create a `.env` file in the project root as described below. Keep this file local; it may contain secrets.
+Create a `.env` file in the project root. Choose your own password and secret key, and never commit this file:
 
-### 3. Run the application
+```env
+LLM_MODE=mock
+SECRET_KEY=use-a-long-random-value
+
+POSTGRES_USER=chatbot
+POSTGRES_PASSWORD=choose-a-password
+POSTGRES_DB=chatbot
+DATABASE_URL=postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5434/${POSTGRES_DB}
+```
+
+`DATABASE_URL` must come after the `POSTGRES_` lines. Use only letters and digits in the password, because it becomes part of a URL. To use Groq, see below.
+
+### 3. Start the database
+
+With Docker Desktop running, start PostgreSQL with pgvector from the project root. It listens on port **5434**:
+
+```bash
+docker compose up -d --wait
+```
+
+Stop it with `docker compose stop`. **Never run `docker compose down -v`: it permanently deletes the database.**
+
+### 4. Run the application
 
 ```bash
 cd backend
@@ -72,7 +94,9 @@ python -m scripts.seed
 
 ## Running Tests and Evaluation
 
-Run the full `pytest` suite (uses `MockLLM`, no network or API key required):
+Tests and the evaluation script need the database container to be running. They use a separate `chatbot_test` database and erase it each time; your data is not touched.
+
+Run the full `pytest` suite (uses `MockLLM`, no API key required):
 ```bash
 pytest -v
 ```
@@ -94,21 +118,24 @@ This project uses Alembic. Migration commands run from the repository root:
 .\venv\Scripts\python.exe -m alembic current
 ```
 
-Use `upgrade head` for a new or unmigrated database. For an existing database whose
-tables were created earlier by `Base.metadata.create_all()`, stamp the baseline once:
+The application applies pending migrations during startup.
+
+### Back up and restore
 
 ```powershell
-.\venv\Scripts\python.exe -m alembic stamp 20261214_001
-.\venv\Scripts\python.exe -m alembic current
+docker compose exec postgres sh -c 'pg_dump -U $POSTGRES_USER -Fc -f /tmp/chatbot.dump $POSTGRES_DB'
+docker compose cp postgres:/tmp/chatbot.dump ./chatbot.dump
 ```
 
-The application applies pending migrations during startup. Existing databases originally
-created with `Base.metadata.create_all()` are stamped as the initial schema on first
-migration startup.
+Copy `backend/data/uploads/` as well; it holds the original PDFs. To restore, copy the dump back into the
+container and run `pg_restore -U $POSTGRES_USER -d $POSTGRES_DB --clean --if-exists /tmp/chatbot.dump` there.
 
 ---
 
 ## Troubleshooting
+
+- **Connection refused on port 5434:** The database is not running. Start Docker Desktop, then run `docker compose up -d --wait`.
+- **`DATABASE_URL must be set`:** Add the PostgreSQL settings from the Quick Start to `.env`.
 
 - **Invalid API key:** If you see `"Groq API key is invalid"`, verify `GROQ_API_KEY` in `.env` has no extra spaces or quotes, and restart the server.
 - **Rate limit (HTTP 429):** Groq's free tier has per-minute token/request limits. The backend automatically retries up to 3 times with backoff; if it still fails, wait a moment and click **Retry**.

@@ -19,6 +19,8 @@ class Settings(BaseSettings):
         env_file=str(PROJECT_ROOT / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        validate_default=True,
+        hide_input_in_errors=True,  # DATABASE_URL contains a password
     )
 
     # LLM settings
@@ -31,8 +33,7 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_MINUTES: int = 60
 
     # Storage
-    DATABASE_URL: str = f"sqlite:///{(BACKEND_DIR / 'data' / 'chatbot.db').as_posix()}"
-    CHROMA_PATH: str = str(BACKEND_DIR / "data" / "chroma")
+    DATABASE_URL: str = ""
     UPLOAD_DIR: str = str(BACKEND_DIR / "data" / "uploads")
 
     # Limits & CORS
@@ -43,33 +44,20 @@ class Settings(BaseSettings):
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     LOG_FORMAT: Literal["json", "text"] = "json"
 
-    @field_validator("DATABASE_URL", mode="after")
+    @field_validator("DATABASE_URL")
     @classmethod
-    def normalize_database_url(cls, value: str) -> str:
-        """Resolve relative SQLite paths from the project root."""
-        if not value.startswith("sqlite"):
-            return value
-        if value == "sqlite:///:memory:":
-            return value
+    def require_postgres_url(cls, value: str) -> str:
+        """Fail early with a helpful message when the database is not configured."""
+        if not value.startswith("postgresql+psycopg://"):
+            raise ValueError(
+                "DATABASE_URL must be set in .env and start with postgresql+psycopg:// (see README.md)"
+            )
+        return value
 
-        prefix = "sqlite:///"
-        if not value.startswith(prefix):
-            return value
-
-        db_path = value[len(prefix):].replace("\\", "/")
-        if db_path.lower().startswith(("c:/", "d:/", "e:/", "f:/", "g:/", "h:/")):
-            return f"{prefix}{db_path}"
-
-        path = Path(db_path)
-        if not path.is_absolute():
-            path = PROJECT_ROOT / path
-        resolved = path.resolve()
-        return f"{prefix}{resolved.as_posix()}"
-
-    @field_validator("CHROMA_PATH", "UPLOAD_DIR", mode="after")
+    @field_validator("UPLOAD_DIR", mode="after")
     @classmethod
     def normalize_storage_path(cls, value: str) -> str:
-        """Resolve relative ChromaDB and upload paths from the project root."""
+        """Resolve a relative upload path from the project root."""
         path = Path(value)
         if not path.is_absolute():
             path = PROJECT_ROOT / path

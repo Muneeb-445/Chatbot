@@ -1,37 +1,32 @@
-"""Document ingestion: chunk -> embed -> store in the vector database."""
+"""Document ingestion: loaded text -> chunks -> embeddings.
 
-from typing import Any
+Storing the result is up to the caller, so this layer needs no database access.
+"""
+
+from dataclasses import dataclass
 
 from app.ingestion.chunker import chunk_words
 from app.ingestion.loaders.base import LoadedDocument
-from app.integrations import vector_store
 from app.integrations.embeddings import embed_texts
 
 
-def index_document(
-    loaded: LoadedDocument, *, user_id: int, document_id: int, filename: str
-) -> int:
-    """Index a loaded document and return the number of chunks stored.
+@dataclass
+class EmbeddedChunk:
+    page: int
+    index: int  # position within the page
+    text: str
+    embedding: list[float]
 
-    Returns 0, without storing anything, when the document has no readable text.
-    """
-    texts: list[str] = []
-    metadatas: list[dict[str, Any]] = []
-    ids: list[str] = []
 
-    for page_number, page_text in enumerate(loaded.pages, start=1):
-        for chunk_index, chunk in enumerate(chunk_words(page_text)):
-            texts.append(chunk)
-            metadatas.append(
-                {
-                    "user_id": user_id,
-                    "document_id": document_id,
-                    "filename": filename,
-                    "page": page_number,
-                }
-            )
-            ids.append(f"doc_{document_id}_p{page_number}_c{chunk_index}")
-
-    if texts:
-        vector_store.upsert_document_chunks(ids, texts, embed_texts(texts), metadatas)
-    return len(texts)
+def build_chunks(loaded: LoadedDocument) -> list[EmbeddedChunk]:
+    """Chunk and embed a document. Empty when it has no readable text."""
+    pieces = [
+        (page_number, chunk_index, text)
+        for page_number, page_text in enumerate(loaded.pages, start=1)
+        for chunk_index, text in enumerate(chunk_words(page_text))
+    ]
+    embeddings = embed_texts([text for _, _, text in pieces])
+    return [
+        EmbeddedChunk(page, index, text, embedding)
+        for (page, index, text), embedding in zip(pieces, embeddings)
+    ]

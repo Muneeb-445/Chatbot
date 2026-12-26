@@ -1,4 +1,4 @@
-"""Startup migrations for new databases and for those created before Alembic."""
+"""Startup migrations."""
 
 import shutil
 
@@ -9,12 +9,12 @@ from app.core.config import PROJECT_ROOT
 from app.db import migrate
 from app.db import session as db_session
 
-SECOND_MIGRATION = '''
+NEXT_MIGRATION = '''
 import sqlalchemy as sa
 from alembic import op
 
-revision = "test_002"
-down_revision = "20261214_001"
+revision = "test_next"
+down_revision = "20261226_002"
 branch_labels = None
 depends_on = None
 
@@ -29,11 +29,11 @@ def downgrade():
 
 
 @pytest.fixture()
-def second_migration(isolated_db, tmp_path, monkeypatch):
+def next_migration(isolated_db, tmp_path, monkeypatch):
     """Use a copy of the migrations folder that has one more migration."""
     shutil.copy(PROJECT_ROOT / "alembic.ini", tmp_path)
     shutil.copytree(PROJECT_ROOT / "alembic", tmp_path / "alembic")
-    (tmp_path / "alembic" / "versions" / "test_002.py").write_text(SECOND_MIGRATION)
+    (tmp_path / "alembic" / "versions" / "test_next.py").write_text(NEXT_MIGRATION)
     monkeypatch.setattr(migrate, "PROJECT_ROOT", tmp_path)
 
 
@@ -45,20 +45,7 @@ def _state() -> tuple[str, bool]:
     return revision, "priority" in columns
 
 
-def test_pre_alembic_database_gets_later_migrations(second_migration):
-    with db_session.engine.begin() as connection:
-        connection.execute(text("INSERT INTO users (email, hashed_password, created_at) "
-                                "VALUES ('old@example.com', 'x', '2026-01-01')"))
-        connection.execute(text("DROP TABLE alembic_version"))
-
+def test_existing_database_gets_later_migrations(next_migration):
     migrate.init_db()
 
-    assert _state() == ("test_002", True)
-    with db_session.engine.connect() as connection:
-        assert connection.execute(text("SELECT count(*) FROM users")).scalar() == 1
-
-
-def test_already_migrated_database_gets_later_migrations(second_migration):
-    migrate.init_db()
-
-    assert _state() == ("test_002", True)
+    assert _state() == ("test_next", True)

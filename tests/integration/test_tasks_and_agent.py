@@ -2,7 +2,6 @@
 
 import json
 from datetime import date, timedelta
-from pathlib import Path
 from typing import Any, Iterator
 
 import pytest
@@ -139,9 +138,7 @@ def test_agent_step_limit_stops_at_8(client: TestClient, monkeypatch: pytest.Mon
     assert "maximum number of steps (8)" in body
 
 
-def test_startup_fails_in_groq_mode_without_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    db_file = tmp_path / "fail.db"
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file.as_posix()}")
+def test_startup_fails_in_groq_mode_without_key(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("LLM_MODE", "groq")
     monkeypatch.setenv("GROQ_API_KEY", "")
     get_settings.cache_clear()

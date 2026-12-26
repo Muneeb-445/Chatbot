@@ -3,11 +3,7 @@
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.ai.retrieval import (
-    build_extractive_summary,
-    get_document_chunks,
-    search_document_chunks,
-)
+from app.services import documents as document_service
 
 
 class SearchDocumentsArgs(BaseModel):
@@ -60,30 +56,26 @@ DOCUMENT_TOOL_SCHEMAS = [
 ]
 
 
-def run_search_documents(_db: Session, user_id: int, args: SearchDocumentsArgs) -> dict:
+def run_search_documents(db: Session, user_id: int, args: SearchDocumentsArgs) -> dict:
     """Return top 5 document chunks wrapped in <untrusted_data> tags."""
-    raw_chunks = search_document_chunks(
-        user_id=user_id,
-        query=args.query.strip(),
-        document_id=args.document_id,
-        limit=5,
-    )
-    wrapped = [
-        {
-            "document_id": c["document_id"],
-            "filename": c["filename"],
-            "page": c["page"],
-            "score": c["score"],
-            "text": f"<untrusted_data>\n{c['text']}\n</untrusted_data>",
-        }
-        for c in raw_chunks
-    ]
-    return {"chunks": wrapped}
+    chunks = document_service.search_chunks(db, user_id, args.query, args.document_id, limit=5)
+    return {
+        "chunks": [
+            {
+                "document_id": c["document_id"],
+                "filename": c["filename"],
+                "page": c["page"],
+                "score": c["score"],
+                "text": f"<untrusted_data>\n{c['text']}\n</untrusted_data>",
+            }
+            for c in chunks
+        ]
+    }
 
 
-def run_summarize_document(_db: Session, user_id: int, args: SummarizeDocumentArgs) -> dict:
+def run_summarize_document(db: Session, user_id: int, args: SummarizeDocumentArgs) -> dict:
     """Produce a combined summary with page citations."""
-    chunks = get_document_chunks(user_id=user_id, document_id=args.document_id)
-    if not chunks:
+    summary, chunks_count = document_service.summarize_documents(db, user_id, args.document_id)
+    if not chunks_count:
         return {"summary": "I couldn't find any readable uploaded documents to summarize."}
-    return {"summary": build_extractive_summary(chunks), "chunks_count": len(chunks)}
+    return {"summary": summary, "chunks_count": chunks_count}
