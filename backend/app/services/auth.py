@@ -14,7 +14,6 @@ from app.core.security import (
     verify_password,
 )
 from app.db.models import User
-from app.integrations import vector_store
 from app.repositories import users as user_repo
 
 
@@ -77,6 +76,5 @@ def delete_account(db: Session, user: User, password: str) -> None:
     """Delete the user and their data after confirming the password."""
     if not verify_password(password, user.hashed_password):
         raise InvalidInputError("Password is incorrect. Account was not deleted.")
-    vector_store.delete_user(user.id)
     user_repo.delete(db, user)
     db.commit()

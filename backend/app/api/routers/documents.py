@@ -50,6 +50,6 @@ def delete_document(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Delete a document's file on disk, database row, and ChromaDB vectors."""
+    """Delete a document's file on disk, database row, and text chunks."""
     document_service.delete_document(db, current_user.id, document_id)
     return {"message": "Document deleted."}

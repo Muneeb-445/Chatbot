@@ -31,7 +31,6 @@ async def lifespan(_app: FastAPI):
             "Add your Groq API key to .env (or set LLM_MODE=mock) and restart."
         )
     Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
-    Path(settings.CHROMA_PATH).mkdir(parents=True, exist_ok=True)
     init_db()
     configure_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
     log_event(

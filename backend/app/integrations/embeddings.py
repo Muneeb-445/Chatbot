@@ -42,3 +42,8 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     model = _get_model()
     vectors = model.encode(texts, normalize_embeddings=True)
     return [v.tolist() for v in vectors]
+
+
+def cosine_similarity_score(distance: float) -> float:
+    """Convert a cosine distance into a 0-1 relevance score."""
+    return round(max(0.0, 1.0 - float(distance)), 4)

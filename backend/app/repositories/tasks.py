@@ -24,14 +24,14 @@ def find(db: Session, user_id: int, task_ids: list[int] | None = None) -> list[T
     query = db.query(Task).filter(Task.user_id == user_id)
     if task_ids is not None:
         query = query.filter(Task.id.in_(task_ids))
-    return query.all()
+    return query.order_by(Task.id).all()
 
 
 def find_open(db: Session, user_id: int, *, only_missing_due_date: bool = False) -> list[Task]:
     query = db.query(Task).filter(Task.user_id == user_id, Task.status == "open")
     if only_missing_due_date:
         query = query.filter(Task.due_date.is_(None))
-    return query.all()
+    return query.order_by(Task.id).all()
 
 
 def add(

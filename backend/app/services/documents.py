@@ -1,8 +1,9 @@
-"""Document upload, background processing, and deletion."""
+"""Document upload, background processing, search, and deletion."""
 
 import logging
 import time
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -13,11 +14,14 @@ from app.db import session as db_session
 from app.db.models import Document
 from app.ingestion.loaders.pdf import has_pdf_signature, is_readable_pdf
 from app.ingestion.loaders.registry import load_document
-from app.ingestion.pipeline import index_document
-from app.integrations import file_storage, vector_store
+from app.ingestion.pipeline import build_chunks
+from app.integrations import file_storage
+from app.integrations.embeddings import cosine_similarity_score, embed_texts
 from app.repositories import documents as document_repo
 
 logger = logging.getLogger("chatbot.rag")
+
+MIN_RELEVANCE_SCORE = 0.15
 
 
 def list_documents(db: Session, user_id: int) -> list[Document]:
@@ -74,18 +78,22 @@ def process_document(document_id: int) -> None:
 
         loaded = load_document(file_storage.resolve(document.file_path))
         document.page_count = loaded.page_count
-        chunk_count = index_document(
-            loaded,
-            user_id=document.user_id,
-            document_id=document.id,
-            filename=document.filename,
-        )
-        if chunk_count == 0:
+        chunks = build_chunks(loaded)
+        if not chunks:
             document.status = "failed"
             document.error_message = "This PDF seems to be a scan with no readable text."
             db.commit()
             return
 
+        for chunk in chunks:
+            document_repo.add_chunk(
+                db,
+                document,
+                page=chunk.page,
+                chunk_index=chunk.index,
+                text=chunk.text,
+                embedding=chunk.embedding,
+            )
         document.status = "ready"
         document.error_message = ""
         db.commit()
@@ -96,11 +104,12 @@ def process_document(document_id: int) -> None:
             "PDF document processing completed",
             document_id=document.id,
             user_id=document.user_id,
-            chunk_count=chunk_count,
+            chunk_count=len(chunks),
             page_count=document.page_count,
             duration_ms=round((time.perf_counter() - started) * 1000, 2),
         )
     except Exception:
+        db.rollback()
         logger.exception(
             "Failed processing PDF document",
             extra={"event": "document_processing_failed", "document_id": document_id},
@@ -115,10 +124,52 @@ def process_document(document_id: int) -> None:
 
 
 def delete_document(db: Session, user_id: int, document_id: int) -> None:
-    """Delete a document's database row, vectors, and stored file."""
+    """Delete a document and its stored file. The database removes its chunks."""
     document = get_document(db, user_id, document_id)
     file_key = document.file_path
     document_repo.delete(db, document)
     db.commit()
-    vector_store.delete_document(document_id)
     file_storage.delete(file_key)
+
+
+def search_chunks(
+    db: Session, user_id: int, query: str, document_id: int | None = None, limit: int = 5
+) -> list[dict[str, Any]]:
+    """Return the most relevant chunks owned by user_id, dropping weak matches."""
+    matches = document_repo.search_chunks(
+        db, user_id, embed_texts([query.strip()])[0], document_id, limit
+    )
+    results = [
+        {
+            "document_id": chunk.document_id,
+            "filename": filename,
+            "page": chunk.page,
+            "text": chunk.text,
+            "score": cosine_similarity_score(distance),
+        }
+        for chunk, filename, distance in matches
+    ]
+    return [r for r in results if r["score"] >= MIN_RELEVANCE_SCORE]
+
+
+def summarize_documents(
+    db: Session, user_id: int, document_id: int | None = None
+) -> tuple[str, int]:
+    """Build an extractive summary with page citations.
+
+    Combines the opening text of each group of three chunks. Returns the summary
+    and the number of chunks it covers; ("", 0) when there is nothing to read.
+    """
+    rows = document_repo.list_chunks(db, user_id, document_id)
+    if not rows:
+        return "", 0
+    lines: list[str] = []
+    for i in range(0, len(rows), 3):
+        group = rows[i : i + 3]
+        (first, filename), (last, _) = group[0], group[-1]
+        page_span = (
+            f"p. {first.page}" if first.page == last.page else f"pp. {first.page}-{last.page}"
+        )
+        excerpt = " ".join(chunk.text[:220].strip() for chunk, _ in group)
+        lines.append(f"- [{filename}, {page_span}] {excerpt}...")
+    return "Here is a summary of your document:\n" + "\n".join(lines), len(rows)
