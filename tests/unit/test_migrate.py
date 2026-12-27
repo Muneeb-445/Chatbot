@@ -3,6 +3,7 @@
 import shutil
 
 import pytest
+from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, text
 
 from app.core.config import PROJECT_ROOT
@@ -14,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "test_next"
-down_revision = "20261226_002"
+down_revision = "{latest}"
 branch_labels = None
 depends_on = None
 
@@ -33,7 +34,10 @@ def next_migration(isolated_db, tmp_path, monkeypatch):
     """Use a copy of the migrations folder that has one more migration."""
     shutil.copy(PROJECT_ROOT / "alembic.ini", tmp_path)
     shutil.copytree(PROJECT_ROOT / "alembic", tmp_path / "alembic")
-    (tmp_path / "alembic" / "versions" / "test_next.py").write_text(NEXT_MIGRATION)
+    latest = ScriptDirectory(str(PROJECT_ROOT / "alembic")).get_current_head()
+    (tmp_path / "alembic" / "versions" / "test_next.py").write_text(
+        NEXT_MIGRATION.format(latest=latest)
+    )
     monkeypatch.setattr(migrate, "PROJECT_ROOT", tmp_path)
 
 

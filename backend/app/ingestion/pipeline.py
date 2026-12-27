@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from app.ingestion.chunker import chunk_text
 from app.ingestion.cleaner import clean_pages
 from app.ingestion.loaders.base import LoadedDocument
+from app.ingestion.references import find_references
 from app.integrations.embeddings import embed_texts
 
 
@@ -17,6 +18,7 @@ class EmbeddedChunk:
     index: int  # position within the page
     text: str
     embedding: list[float]
+    is_reference: bool = False
 
 
 def build_chunks(loaded: LoadedDocument) -> list[EmbeddedChunk]:
@@ -26,8 +28,10 @@ def build_chunks(loaded: LoadedDocument) -> list[EmbeddedChunk]:
         for page_number, page_text in enumerate(clean_pages(loaded.pages), start=1)
         for chunk_index, text in enumerate(chunk_text(page_text))
     ]
-    embeddings = embed_texts([text for _, _, text in pieces])
+    texts = [text for _, _, text in pieces]
     return [
-        EmbeddedChunk(page, index, text, embedding)
-        for (page, index, text), embedding in zip(pieces, embeddings)
+        EmbeddedChunk(page, index, text, embedding, is_reference)
+        for (page, index, text), embedding, is_reference in zip(
+            pieces, embed_texts(texts), find_references(texts)
+        )
     ]

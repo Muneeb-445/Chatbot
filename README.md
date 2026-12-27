@@ -8,7 +8,7 @@ A full-stack personal AI assistant built with **FastAPI**, **SQLAlchemy**, **Pos
 - **Streaming Chat:** Server-Sent Events (SSE) responses with persistent conversation history, automatic titles, and bounded context with running summaries.
 - **Long-Term Memory:** Save, list, and delete personal facts and preferences, with filtering for sensitive values such as passwords and API keys.
 - **Notes & Semantic Search:** Create, edit, and search notes by meaning using local `all-MiniLM-L6-v2` embeddings and pgvector.
-- **PDF Intelligence (RAG):** Upload PDFs (up to 20 MB), extract text, headings and tables with page numbers, read scanned pages with offline OCR, retrieve relevant passages, and summarize documents with page citations.
+- **PDF Intelligence (RAG):** Upload PDFs (up to 20 MB), extract text, headings and tables with page numbers, read scanned pages with offline OCR, find passages by keywords and by meaning, and summarize documents with page citations.
 - **Tasks:** Create and manage tasks manually or through natural-language chat requests, including relative due dates such as `"tomorrow"`.
 - **Multi-Step Tool-Calling Agent:** The assistant can invoke tools and use their results in later steps, up to a maximum of eight steps per request.
 - **Destructive-Action Confirmation:** Chat-initiated task deletion asks for confirmation before deleting.
@@ -81,12 +81,12 @@ python -m scripts.seed
 ## Switching to Real AI (Groq API)
 
 1. Create a free API key in the [Groq Console](https://console.groq.com/).
-2. Check Groq's current model list and choose a model that supports **tool use** (for example `llama-3.3-70b-versatile`).
+2. Check Groq's current model list and choose a model that supports **tool use** (for example `openai/gpt-oss-20b`).
 3. Create or edit `.env` in the project root:
    ```env
    LLM_MODE=groq
    GROQ_API_KEY=gsk_your_actual_key_here
-   GROQ_MODEL=llama-3.3-70b-versatile
+   GROQ_MODEL=openai/gpt-oss-20b
    ```
 4. Restart `uvicorn app.main:app --reload`. No code changes are needed.
 
@@ -109,12 +109,13 @@ python -m scripts.eval
 
 ## PDF Processing
 
-PDFs are processed one at a time with little CPU use. Change the limits in `.env` if needed:
+PDFs are processed one at a time with little CPU use. Change these settings in `.env` if needed:
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `MAX_CPU_THREADS` | 2 | CPU threads for embeddings and OCR |
 | `MAX_OCR_PAGES` | 30 | Scanned pages read per PDF; each takes roughly 10-20 seconds |
+| `RERANK_ENABLED` | true | Put the best search results first with a small local model (91 MB, downloaded once). Adds about 2 seconds per PDF search, more on battery; set `false` for faster answers |
 
 After changing how PDFs are processed, back up the database (see below) and process stored PDFs again:
 
@@ -183,4 +184,4 @@ sent from the same computer can still set `X-Forwarded-For`.
 - **Invalid API key:** If you see `"Groq API key is invalid"`, verify `GROQ_API_KEY` in `.env` has no extra spaces or quotes, and restart the server.
 - **Rate limit (HTTP 429):** Groq's free tier has per-minute token/request limits. The backend automatically retries up to 3 times with backoff; if it still fails, wait a moment and click **Retry**.
 - **Model not found:** If Groq returns a model error, check the active model IDs in the Groq Console and update `GROQ_MODEL` in `.env`.
-- **Model does not support tools:** Some smaller or preview models on Groq do not support OpenAI-style `tools` function calling. Choose a tool-capable model such as `llama-3.3-70b-versatile`.
+- **Model does not support tools:** Some smaller or preview models on Groq do not support OpenAI-style `tools` function calling. Choose a tool-capable model such as `openai/gpt-oss-20b`.

@@ -1,5 +1,6 @@
 """Queries for uploaded documents and their text chunks."""
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.db.models import Document, DocumentChunk
@@ -67,6 +68,7 @@ def add_chunk(
     chunk_index: int,
     text: str,
     embedding: list[float],
+    is_reference: bool = False,
 ) -> None:
     db.add(
         DocumentChunk(
@@ -76,14 +78,20 @@ def add_chunk(
             chunk_index=chunk_index,
             text=text,
             embedding=embedding,
+            is_reference=is_reference,
         )
     )
 
 
 def search_chunks(
-    db: Session, user_id: int, embedding: list[float], document_id: int | None, limit: int
+    db: Session,
+    user_id: int,
+    embedding: list[float],
+    document_id: int | None,
+    limit: int,
+    include_references: bool = False,
 ) -> list[tuple[DocumentChunk, str, float]]:
-    """Return (chunk, filename, cosine distance) rows, closest first."""
+    """Search by meaning. Return (chunk, filename, cosine distance) rows, closest first."""
     distance = DocumentChunk.embedding.cosine_distance(embedding)
     query = (
         db.query(DocumentChunk, Document.filename, distance)
@@ -92,8 +100,93 @@ def search_chunks(
     )
     if document_id is not None:
         query = query.filter(DocumentChunk.document_id == document_id)
+    if not include_references:
+        query = query.filter(DocumentChunk.is_reference.is_(False))
     rows = query.order_by(distance, DocumentChunk.id).limit(limit).all()
     return [(chunk, filename, dist) for chunk, filename, dist in rows]
+
+
+# BM25: a word counts more when few chunks have it, which PostgreSQL's ts_rank ignores.
+# Coverage is the share of the question's total word weight that a chunk contains.
+_KEYWORD_SEARCH = text(
+    """
+    WITH terms AS (
+        SELECT unnest(tsvector_to_array(to_tsvector('english', :query))) AS word
+    ),
+    scope AS (
+        SELECT id, search_vector, length(search_vector) AS size
+        FROM document_chunks
+        WHERE user_id = :user_id
+          AND (CAST(:document_id AS integer) IS NULL OR document_id = :document_id)
+          AND (:include_references OR NOT is_reference)
+    ),
+    totals AS (
+        SELECT count(*) AS chunks, avg(size) AS size FROM scope
+    ),
+    hits AS (
+        SELECT scope.id, scope.size, terms.word, cardinality(entry.positions) AS times
+        FROM scope
+        CROSS JOIN LATERAL unnest(scope.search_vector) AS entry
+        JOIN terms ON terms.word = entry.lexeme
+    ),
+    weights AS (
+        SELECT terms.word,
+               ln(1 + (totals.chunks - count(hits.id) + 0.5) / (count(hits.id) + 0.5)) AS weight
+        FROM terms
+        CROSS JOIN totals
+        LEFT JOIN hits ON hits.word = terms.word
+        GROUP BY terms.word, totals.chunks
+    )
+    SELECT hits.id
+    FROM hits
+    JOIN weights ON weights.word = hits.word
+    CROSS JOIN totals
+    GROUP BY hits.id
+    HAVING sum(weight) >= :min_coverage * (SELECT sum(weight) FROM weights)
+    ORDER BY sum(
+        weight * times * 2.2 / (times + 1.2 * (0.25 + 0.75 * hits.size / totals.size))
+    ) DESC, hits.id
+    LIMIT :limit
+    """
+)
+
+
+def search_chunks_by_keyword(
+    db: Session,
+    user_id: int,
+    query: str,
+    embedding: list[float],
+    document_id: int | None,
+    limit: int,
+    min_coverage: float,
+    include_references: bool = False,
+) -> list[tuple[DocumentChunk, str, float]]:
+    """Search by the words of the query. Same rows as search_chunks, best match first."""
+    ids = list(
+        db.scalars(
+            _KEYWORD_SEARCH,
+            {
+                "query": query,
+                "user_id": user_id,
+                "document_id": document_id,
+                "include_references": include_references,
+                "min_coverage": min_coverage,
+                "limit": limit,
+            },
+        )
+    )
+    rows = (
+        db.query(
+            DocumentChunk, Document.filename, DocumentChunk.embedding.cosine_distance(embedding)
+        )
+        .join(Document, Document.id == DocumentChunk.document_id)
+        .filter(DocumentChunk.user_id == user_id, DocumentChunk.id.in_(ids))
+        .all()
+    )
+    return sorted(
+        [(chunk, filename, dist) for chunk, filename, dist in rows],
+        key=lambda row: ids.index(row[0].id),
+    )
 
 
 def list_chunks(

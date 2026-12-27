@@ -21,14 +21,14 @@ def list_documents(
 
 
 @router.post("", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
-async def upload_document(
+def upload_document(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """Upload a PDF (max 20 MB), validate it is a real PDF, and process in background."""
-    content = await file.read()
+    content = file.file.read()
     document = document_service.upload_document(db, current_user.id, file.filename, content)
     background_tasks.add_task(document_service.process_document, document.id)
     return document

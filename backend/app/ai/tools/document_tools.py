@@ -9,6 +9,7 @@ from app.services import documents as document_service
 class SearchDocumentsArgs(BaseModel):
     query: str = Field(..., min_length=1, max_length=500)
     document_id: int | None = Field(default=None, ge=1)
+    include_references: bool = False
 
 
 class SummarizeDocumentArgs(BaseModel):
@@ -31,6 +32,13 @@ DOCUMENT_TOOL_SCHEMAS = [
                     "document_id": {
                         "type": ["integer", "null"],
                         "description": "Optional ID of a specific document to search.",
+                    },
+                    "include_references": {
+                        "type": "boolean",
+                        "description": (
+                            "Also search the document's list of sources. "
+                            "Only for questions about its references or citations."
+                        ),
                     },
                 },
                 "required": ["query"],
@@ -58,14 +66,19 @@ DOCUMENT_TOOL_SCHEMAS = [
 
 def run_search_documents(db: Session, user_id: int, args: SearchDocumentsArgs) -> dict:
     """Return the best document chunks wrapped in <untrusted_data> tags."""
-    chunks = document_service.search_chunks(db, user_id, args.query, args.document_id)
+    chunks = document_service.search_chunks(
+        db,
+        user_id,
+        args.query,
+        args.document_id,
+        include_references=args.include_references,
+    )
     return {
         "chunks": [
             {
                 "document_id": c["document_id"],
                 "filename": c["filename"],
                 "page": c["page"],
-                "score": c["score"],
                 "text": f"<untrusted_data>\n{c['text']}\n</untrusted_data>",
             }
             for c in chunks

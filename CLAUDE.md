@@ -42,16 +42,17 @@ ChatBot/
 │   │   │   ├── testing.py          # erases and locates the test PostgreSQL and Redis databases
 │   │   │   └── models/             # SQLAlchemy tables, per feature
 │   │   ├── ingestion/              # data ingestion layer
-│   │   │   ├── pipeline.py         # clean -> chunk -> embed
+│   │   │   ├── pipeline.py         # clean -> chunk -> embed, mark references
 │   │   │   ├── cleaner.py          # characters, split words, headers/footers, paragraphs
 │   │   │   ├── chunker.py          # recursive: paragraph -> sentence -> word
+│   │   │   ├── references.py       # finds lists of sources, which search leaves out
 │   │   │   └── loaders/            # base.py, pdf.py, pdf_tables.py, registry.py (file extension -> loader)
 │   │   ├── ai/
 │   │   │   ├── agent.py            # tool-calling loop
 │   │   │   ├── prompts.py          # system prompt
 │   │   │   ├── llm/                # base.py, mock.py, groq.py, factory.py
 │   │   │   └── tools/              # registry + thin wrappers over services
-│   │   └── integrations/           # embeddings.py, ocr.py, file_storage.py
+│   │   └── integrations/           # embeddings.py, reranker.py, ocr.py, file_storage.py
 │   ├── data/                       # runtime data, git-ignored
 │   └── scripts/                    # seed.py, eval.py, eval_search.py, reprocess_documents.py
 ├── alembic/
@@ -80,13 +81,13 @@ AI tool ──┘       │
 
 `tests/unit/test_architecture.py` enforces the import rules.
 
-- **Routers** handle HTTP only: read the request, call a service, return a schema. No queries or business rules.
+- **Routers** handle HTTP only: read the request, call a service, return a schema. No queries or business rules. Write routes as `def`, not `async def`: services are synchronous and would block every other request.
 - **Services** hold business rules and decide when to commit. They never import FastAPI. They raise errors from `core/exceptions.py`, which `api/errors.py` maps to HTTP responses.
 - **Repositories** only run queries. Queries on user-owned data are always filtered by `user_id`. They do not commit.
 - **Schemas and models** stay separate; endpoints that return stored data declare a `response_model`.
 - **AI tools** call the same services as routers, so each rule is written once. Document tools search through `services/documents.py`.
 - **Ingestion** turns files into embedded chunks and has no database access; `services/documents.py` stores and searches them.
-- **Integrations** are the only place that calls the embedding or OCR models, or reads and writes uploaded files. Vector queries are ordinary database queries and belong in repositories.
+- **Integrations** are the only place that calls the embedding, reranker or OCR models, or reads and writes uploaded files. Vector queries are ordinary database queries and belong in repositories.
 - Lower layers never import from higher ones.
 - Use `db_session.SessionLocal` through the module (`from app.db import session as db_session`), so tests can rebind the database.
 
@@ -107,11 +108,13 @@ AI tool ──┘       │
 - Chunks are removed by `ON DELETE CASCADE`; `services/documents.py` also deletes the document's file.
 - The embedding model ignores text past 256 tokens, so chunks are limited to 150 (`ingestion/chunker.py`). After changing ingestion or search, run `scripts.eval_search`, then `scripts.reprocess_documents` for stored PDFs (back up first).
 - PDF processing must stay light: one PDF at a time, `MAX_CPU_THREADS` (2), pdfplumber only on pages with a grid, OCR only on scanned pages (`MAX_OCR_PAGES`, 30). PDFium is not thread-safe; use it only inside `process_document`.
+- Document search is hybrid: `services/documents.py` takes keyword (BM25 in SQL) and vector results in turn, then `integrations/reranker.py` picks the best 8 of 40. The reranker takes 1.5-2 s per search, can be turned off (`RERANK_ENABLED`), and is off in tests. Search must keep working without it. The system prompt (`ai/prompts.py`) makes the chat search before answering about documents; without that rule it often answers from general knowledge. Tune it on the `old` questions of `scripts.eval_search` only; `new` is the final check.
 - Embeddings are `vector(384)`. Changing the model needs a migration and re-embedding. Consider an HNSW index at tens of thousands of vectors.
 - Resolve `documents.file_path` with `file_storage.resolve()`; older rows use other path formats.
 
 ## Known gaps
 
+- The chat can repeat document searches until Groq's token limit stops the answer; there is no limit per question.
 - PDFs are processed in FastAPI `BackgroundTasks`, so a crash leaves them stuck in `processing`. Planned fix: a worker that takes jobs from the `documents` table.
 - Deleting an account leaves the user's PDFs on disk.
 - `SECRET_KEY` falls back to a public default when it is not set.

@@ -77,6 +77,72 @@ def test_chunk_search_drops_weak_matches_and_other_users(db, users, document, fa
     assert document_service.search_chunks(db, users[1].id, "anything", document.id) == []
 
 
+@pytest.fixture()
+def add_chunks(db, document):
+    """Add chunks that vector search ranks last or drops, so only their words can match."""
+
+    def add(*texts: str, is_reference: bool = False) -> None:
+        first_page = db.scalar(select(func.max(DocumentChunk.page))) + 1
+        for page, text in enumerate(texts, start=first_page):
+            document_repo.add_chunk(
+                db,
+                document,
+                page=page,
+                chunk_index=0,
+                text=text,
+                embedding=_vector(0, 1),
+                is_reference=is_reference,
+            )
+        db.commit()
+
+    return add
+
+
+def _search(db, user, query, **options) -> list[str]:
+    return [c["text"] for c in document_service.search_chunks(db, user.id, query, **options)]
+
+
+def test_words_find_a_chunk_that_vector_search_drops(db, users, add_chunks, fake_embeddings):
+    add_chunks("Invoice INV-2041 was paid.", "Invoice INV-2042 is overdue.")
+
+    assert _search(db, users[0], "What about INV-2042?")[0] == "Invoice INV-2042 is overdue."
+    assert _search(db, users[1], "What about INV-2042?") == []
+
+
+def test_both_searches_share_the_results_without_duplicates(
+    db, users, document, add_chunks, fake_embeddings
+):
+    add_chunks("zebra zebra", "zebra stripes and a long tail")
+
+    # "page 1" matches by its words and by its vector
+    found = _search(db, users[0], "zebra page 1")
+
+    assert sorted(found) == sorted({"zebra zebra", "zebra stripes and a long tail", "page 1", "page 2"})
+    assert _search(db, users[0], "zebra", limit=2) == ["zebra zebra", "page 1"]
+
+
+def test_a_rare_word_counts_more_than_a_common_one(db, users, add_chunks, fake_embeddings):
+    add_chunks(*[f"soil soil soil report {i}" for i in range(20)], "one zebra")
+
+    found = _search(db, users[0], "soil zebra", limit=30)
+
+    assert found[0] == "one zebra"
+    # Sharing only the common word is not enough
+    assert not any("soil" in text for text in found)
+
+
+def test_references_are_searched_only_when_asked_for(db, users, add_chunks, fake_embeddings):
+    add_chunks("Zebra, A. (2020). Stripes.", is_reference=True)
+
+    assert _search(db, users[0], "zebra") == ["page 1"]
+    assert "Zebra, A. (2020). Stripes." in _search(db, users[0], "zebra", include_references=True)
+
+
+@pytest.mark.parametrize("query", ["?!", "the of and", "' OR 1=1 --", "a & b | !c:*", "%_\\", "کیا ہے"])
+def test_unusual_questions_do_not_fail(db, users, document, fake_embeddings, query):
+    assert _search(db, users[0], query)[0].startswith("page")
+
+
 def test_summary_is_in_reading_order(db, users, document):
     summary, count = document_service.summarize_documents(db, users[0].id)
 

@@ -44,3 +44,16 @@ def test_layer_does_not_import_forbidden_modules(layer: str):
         if name == prefix or name.startswith(prefix + ".")
     ]
     assert violations == []
+
+
+def _async_functions(source: str) -> list[str]:
+    return [n.name for n in ast.walk(ast.parse(source)) if isinstance(n, ast.AsyncFunctionDef)]
+
+
+def test_routes_are_not_async():
+    """Services are synchronous. Called from an async route, they block every other request."""
+    files = [APP_DIR / "api" / "deps.py", *(APP_DIR / "api" / "routers").glob("*.py")]
+
+    found = [name for path in files for name in _async_functions(path.read_text(encoding="utf-8"))]
+
+    assert found == []

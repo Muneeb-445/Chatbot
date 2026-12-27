@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     # LLM settings
     LLM_MODE: Literal["mock", "groq"] = "mock"
     GROQ_API_KEY: str = ""
-    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    GROQ_MODEL: str = "openai/gpt-oss-20b"
 
     # Auth & security
     SECRET_KEY: str = "dev-secret-key-change-me"
@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     MAX_CPU_THREADS: int = Field(default=2, ge=1)
     # OCR takes several seconds per page, so only this many scanned pages are read per PDF
     MAX_OCR_PAGES: int = Field(default=30, ge=0)
+    # Better order for PDF search results, for about 1.5 seconds more per search
+    RERANK_ENABLED: bool = True
     CHAT_RATE_LIMIT_PER_MIN: int = Field(default=30, ge=1)
     MAX_MESSAGE_CHARS: int = 8000
     CORS_ORIGINS: str = "http://localhost:8000,http://127.0.0.1:8000"

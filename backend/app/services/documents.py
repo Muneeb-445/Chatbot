@@ -2,6 +2,7 @@
 
 import logging
 import time
+from itertools import zip_longest
 from pathlib import Path
 from threading import Lock
 from typing import Any
@@ -12,19 +13,25 @@ from app.core.config import get_settings
 from app.core.exceptions import InvalidInputError, NotFoundError, PayloadTooLargeError
 from app.core.logging_config import log_event
 from app.db import session as db_session
-from app.db.models import Document
+from app.db.models import Document, DocumentChunk
 from app.ingestion.loaders.base import LoadedDocument
 from app.ingestion.loaders.pdf import has_pdf_signature, is_readable_pdf, needs_password
 from app.ingestion.loaders.registry import load_document
 from app.ingestion.pipeline import EmbeddedChunk, build_chunks
 from app.integrations import file_storage
 from app.integrations.embeddings import cosine_similarity_score, embed_texts
+from app.integrations.reranker import score_texts
 from app.repositories import documents as document_repo
 
 logger = logging.getLogger("chatbot.rag")
 
-MIN_RELEVANCE_SCORE = 0.15
+MIN_RELEVANCE_SCORE = 0.15  # vector search
+MIN_KEYWORD_COVERAGE = 0.15  # drops chunks that only share a common word with the question
 SEARCH_RESULT_LIMIT = 8
+RERANK_CANDIDATES = 40  # chunks the reranker chooses from; more takes longer
+
+# A chunk, its file name, and its cosine distance to the question
+ChunkMatch = tuple[DocumentChunk, str, float]
 
 # One PDF at a time limits CPU and memory use, and PDFium is not thread-safe
 _processing_lock = Lock()
@@ -144,6 +151,7 @@ def _store_chunks(
             chunk_index=chunk.index,
             text=chunk.text,
             embedding=chunk.embedding,
+            is_reference=chunk.is_reference,
         )
     document.page_count = loaded.page_count
     document.status = "ready"
@@ -206,12 +214,32 @@ def search_chunks(
     query: str,
     document_id: int | None = None,
     limit: int = SEARCH_RESULT_LIMIT,
+    include_references: bool = False,
 ) -> list[dict[str, Any]]:
-    """Return the most relevant chunks owned by user_id, dropping weak matches."""
-    matches = document_repo.search_chunks(
-        db, user_id, embed_texts([query.strip()])[0], document_id, limit
+    """Return the most relevant chunks owned by user_id, dropping weak matches.
+
+    Combines keyword search, which is good at names and numbers, with vector search, which
+    also finds other wordings. The reranker then picks the best of the combined list.
+    Lists of sources are left out unless include_references is set.
+    """
+    query = query.strip()
+    rerank = get_settings().RERANK_ENABLED
+    count = max(limit, RERANK_CANDIDATES) if rerank else limit
+    embedding = embed_texts([query])[0]
+    by_keyword = document_repo.search_chunks_by_keyword(
+        db, user_id, query, embedding, document_id, count, MIN_KEYWORD_COVERAGE, include_references
     )
-    results = [
+    by_meaning = [
+        match
+        for match in document_repo.search_chunks(
+            db, user_id, embedding, document_id, count, include_references
+        )
+        if cosine_similarity_score(match[2]) >= MIN_RELEVANCE_SCORE
+    ]
+    matches = _take_in_turn(by_keyword, by_meaning)[:count]
+    if rerank and len(matches) > 1:
+        matches = _rerank(query, matches)[:limit]
+    return [
         {
             "document_id": chunk.document_id,
             "filename": filename,
@@ -221,7 +249,25 @@ def search_chunks(
         }
         for chunk, filename, distance in matches
     ]
-    return [r for r in results if r["score"] >= MIN_RELEVANCE_SCORE]
+
+
+def _take_in_turn(*lists: list[ChunkMatch]) -> list[ChunkMatch]:
+    """Merge ranked lists without duplicates: every first place, then every second, ..."""
+    merged: dict[int, ChunkMatch] = {}
+    for row in zip_longest(*lists):
+        for match in row:
+            if match is not None:
+                merged.setdefault(match[0].id, match)
+    return list(merged.values())
+
+
+def _rerank(query: str, matches: list[ChunkMatch]) -> list[ChunkMatch]:
+    """Put the chunks that answer the question best first. Keeps the order on failure."""
+    scores = score_texts(query, [chunk.text for chunk, _, _ in matches])
+    if scores is None:
+        return matches
+    order = sorted(range(len(matches)), key=lambda i: scores[i], reverse=True)
+    return [matches[i] for i in order]
 
 
 def summarize_documents(

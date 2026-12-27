@@ -10,6 +10,13 @@ def test_chat_requires_auth(client: TestClient):
     assert res.status_code == 401
 
 
+def test_system_prompt_requires_a_search_for_document_questions():
+    prompt = build_system_prompt()
+
+    assert "ALWAYS call it before answering" in prompt
+    assert "Never present general knowledge as if it came from a document" in prompt
+
+
 def test_system_prompt_requests_markdown_structure():
     prompt = build_system_prompt()
 
