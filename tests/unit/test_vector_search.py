@@ -51,7 +51,8 @@ def test_notes_are_ordered_by_similarity_and_scoped_to_the_user(db, users):
         (users[0], "near", _vector(1, 0.1)),
         (users[1], "other user's exact match", _vector(1, 0)),
     ]:
-        note_repo.add(db, user.id, title=title, body="", tags="", embedding=vector)
+        note = note_repo.add(db, user.id, title=title, body="", tags="")
+        note.embedding = vector
     db.commit()
 
     matches = note_repo.search(db, users[0].id, _vector(1, 0), limit=10)

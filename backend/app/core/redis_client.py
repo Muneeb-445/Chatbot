@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from redis import Redis
+from redis import Redis, RedisError
 from redis.backoff import NoBackoff
 from redis.retry import Retry
 
@@ -22,3 +22,11 @@ def get_redis() -> Redis:
         socket_timeout=0.5,
         retry=Retry(NoBackoff(), 1),
     )
+
+
+def is_available() -> bool:
+    """Tell within about a second if Redis answers."""
+    try:
+        return bool(get_redis().ping())
+    except RedisError:
+        return False

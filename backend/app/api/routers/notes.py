@@ -5,7 +5,13 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, get_db
 from app.db.models import User
-from app.schemas.notes import NoteCreateRequest, NoteOut, NoteSearchHitOut, NoteUpdateRequest
+from app.schemas.notes import (
+    BulkDeleteNotesRequest,
+    NoteCreateRequest,
+    NoteOut,
+    NoteSearchHitOut,
+    NoteUpdateRequest,
+)
 from app.services import notes as note_service
 
 router = APIRouter(prefix="/api/notes", tags=["notes"])
@@ -67,3 +73,13 @@ def delete_note(
     """Delete a note."""
     note_service.delete_note(db, current_user.id, note_id)
     return {"message": "Note deleted."}
+
+
+@router.post("/bulk-delete")
+def bulk_delete_notes(
+    payload: BulkDeleteNotesRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Delete multiple notes owned by the current user in one request."""
+    return {"deleted_count": note_service.delete_notes(db, current_user.id, payload.note_ids)}

@@ -41,6 +41,9 @@ def _parse_relative_date_text(text: str, today: date | None = None) -> str | Non
 class MockLLM(BaseLLM):
     """Offline mock LLM for development, demos, and automated tests."""
 
+    provider = "mock"
+    model = "mock"
+
     def _stream_words(self, text: str) -> Iterator[LLMChunk]:
         """Yield text word by word to simulate real-time streaming."""
         words = text.split(" ")

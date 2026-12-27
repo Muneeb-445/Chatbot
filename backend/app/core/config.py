@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # This file lives at backend/app/core/config.py
@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     LLM_MODE: Literal["mock", "groq"] = "mock"
     GROQ_API_KEY: str = ""
     GROQ_MODEL: str = "openai/gpt-oss-20b"
+    # Groq's limit for GROQ_MODEL, only used to estimate what is left in scripts.log_report
+    GROQ_DAILY_TOKENS: int = Field(default=200_000, ge=1)
 
     # Auth & security
     SECRET_KEY: str = "dev-secret-key-change-me"
@@ -49,7 +51,8 @@ class Settings(BaseSettings):
     MAX_MESSAGE_CHARS: int = 8000
     CORS_ORIGINS: str = "http://localhost:8000,http://127.0.0.1:8000"
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
-    LOG_FORMAT: Literal["json", "text"] = "json"
+    LOG_FORMAT: Literal["table", "json", "text"] = "table"  # in the terminal
+    LOG_FILE: str = str(BACKEND_DIR / "data" / "logs" / "app.log")  # JSON; empty for no file
 
     @field_validator("DATABASE_URL")
     @classmethod
@@ -61,10 +64,12 @@ class Settings(BaseSettings):
             )
         return value
 
-    @field_validator("UPLOAD_DIR", mode="after")
+    @field_validator("UPLOAD_DIR", "LOG_FILE", mode="after")
     @classmethod
-    def normalize_storage_path(cls, value: str) -> str:
-        """Resolve a relative upload path from the project root."""
+    def normalize_storage_path(cls, value: str, info: ValidationInfo) -> str:
+        """Resolve a relative path from the project root."""
+        if info.field_name == "LOG_FILE" and not value.strip():
+            return ""
         path = Path(value)
         if not path.is_absolute():
             path = PROJECT_ROOT / path

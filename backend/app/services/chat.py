@@ -4,7 +4,7 @@ import json
 import logging
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -13,6 +13,7 @@ from app.ai.agent import run_agent_stream
 from app.ai.llm.base import BaseLLM
 from app.ai.llm.factory import get_llm
 from app.ai.prompts import build_system_prompt
+from app.ai.trace import ChatTrace, elapsed_ms
 from app.core.exceptions import ConfigurationError, RateLimitedError
 from app.core.logging_config import clear_log_context, log_event, set_log_context
 from app.core.rate_limit import chat_rate_limiter
@@ -38,6 +39,7 @@ class ChatTurn:
     conversation_title: str
     messages: list[dict[str, Any]]
     started: float
+    trace: ChatTrace = field(default_factory=ChatTrace)
 
 
 def _make_title(first_message: str) -> str:
@@ -64,6 +66,7 @@ def start_turn(
     db: Session, user_id: int, message: str, conversation_id: int | None = None
 ) -> ChatTurn:
     """Save the user's message and prepare the LLM context for the reply."""
+    started = time.perf_counter()
     if not chat_rate_limiter.allow(user_id):
         raise RateLimitedError(
             "You are sending messages too quickly. Please wait a moment and try again."
@@ -103,7 +106,7 @@ def start_turn(
         conversation_id=conversation.id,
         conversation_title=conversation.title,
         messages=messages,
-        started=time.perf_counter(),
+        started=started,
     )
     log_event(
         logger,
@@ -122,6 +125,8 @@ def stream_reply(turn: ChatTurn) -> Iterator[tuple[str, dict[str, Any]]]:
     tokens = set_log_context(user_id=turn.user_id, conversation_id=turn.conversation_id)
     yield "conversation", {"id": turn.conversation_id, "title": turn.conversation_title}
     db = db_session.SessionLocal()
+    trace = turn.trace
+    first_word_ms: float | None = None
     try:
         for event_name, data in run_agent_stream(
             turn.llm,
@@ -129,11 +134,17 @@ def stream_reply(turn: ChatTurn) -> Iterator[tuple[str, dict[str, Any]]]:
             turn.user_id,
             turn.messages,
             conversation_id=turn.conversation_id,
+            trace=trace,
         ):
+            if event_name == "token" and first_word_ms is None:
+                first_word_ms = elapsed_ms(turn.started)
             if event_name == "_result":
                 _save_reply(db, turn, data)
             else:
                 yield event_name, data
+    except Exception:
+        trace.status = "failed"
+        raise
     finally:
         db.close()
         log_event(
@@ -143,7 +154,14 @@ def stream_reply(turn: ChatTurn) -> Iterator[tuple[str, dict[str, Any]]]:
             "Chat stream completed",
             user_id=turn.user_id,
             conversation_id=turn.conversation_id,
-            duration_ms=round((time.perf_counter() - turn.started) * 1000, 2),
+            status=trace.status,
+            provider=turn.llm.provider,
+            model=turn.llm.model,
+            duration_ms=elapsed_ms(turn.started),
+            first_word_ms=first_word_ms,
+            input_tokens=trace.total("input_tokens"),
+            output_tokens=trace.total("output_tokens"),
+            steps=trace.steps,
         )
         clear_log_context(tokens)
 

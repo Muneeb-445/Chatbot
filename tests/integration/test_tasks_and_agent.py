@@ -9,9 +9,11 @@ from fastapi.testclient import TestClient
 from helpers import make_simple_pdf
 
 from app.ai.llm.base import BaseLLM, LLMChunk, ToolCallDelta
+from app.ai.tools.registry import execute_tool
 from app.ai.tools.task_tools import TASK_TOOL_SCHEMAS
 from app.core.config import get_settings
 from app.main import create_app
+from app.services import tasks as task_service
 
 
 def test_create_task_tool_schema_allows_null_due_date():
@@ -319,3 +321,20 @@ def test_bulk_update_all_tasks_and_only_missing_due_date(client: TestClient):
     tasks_after = client.get("/api/tasks", headers=h1).json()
     assert len(tasks_after) == 6
     assert all(t["due_date"] == today for t in tasks_after)
+
+
+@pytest.mark.parametrize("by_id", [True, False])
+def test_delete_all_works_with_more_than_50_tasks(client: TestClient, db, by_id):
+    user = client.post("/api/auth/register", json={"email": "many@example.com", "password": "Password1"}).json()
+    headers = {"Authorization": f"Bearer {user['access_token']}"}
+    items = [{"title": f"Task {i}", "description": "", "due_date": None} for i in range(60)]
+    created = task_service.create_tasks(db, user["user"]["id"], items, source="chat")
+    arguments = {"task_ids": [task.id for task in created]} if by_id else {"delete_all": True}
+
+    # The Confirm button sends back all the IDs that the tool returned
+    request = execute_tool(db, user["user"]["id"], "delete_tasks", json.dumps(arguments))
+    reply = client.post("/api/tasks/bulk-delete", json={"task_ids": request["target_ids"]}, headers=headers)
+
+    assert reply.status_code == 200
+    assert reply.json() == {"deleted_count": 60}
+    assert client.get("/api/tasks", headers=headers).json() == []

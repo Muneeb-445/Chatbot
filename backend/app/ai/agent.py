@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
 from typing import Any, Iterator
 
 from sqlalchemy.orm import Session
 
-from app.ai.llm.base import BaseLLM
+from app.ai.llm.base import BaseLLM, LLMChunk
 from app.ai.tools.registry import execute_tool, get_tool_schemas
+from app.ai.trace import ChatTrace, elapsed_ms
 from app.core.logging_config import log_event
 
 logger = logging.getLogger("chatbot.agent")
@@ -22,7 +24,11 @@ _STEP_LABELS = {
     "list_memories": "Checking memories",
     "delete_memory": "Removing memory",
     "create_note": "Creating note",
+    "create_notes": "Creating notes",
     "search_notes": "Searching your notes",
+    "list_notes": "Checking your notes",
+    "update_notes": "Updating notes",
+    "delete_notes": "Requesting note deletion",
     "search_documents": "Searching your documents",
     "summarize_document": "Summarizing document",
     "create_task": "Creating task",
@@ -34,12 +40,30 @@ _STEP_LABELS = {
     "delete_tasks": "Requesting bulk task deletion",
 }
 
+
+def _wait_label(chunk: LLMChunk) -> str:
+    if chunk.wait_reason == "limit":
+        return f"Waiting {chunk.wait_seconds:.0f} s for the AI service's usage limit"
+    return "Trying to reach the AI service again"
+
+
+def _count_results(result: dict[str, Any]) -> int | None:
+    """Return the length of the first list in a tool result, such as chunks or tasks."""
+    return next((len(value) for value in result.values() if isinstance(value, list)), None)
+
+
+def _loggable_error(error: Any) -> str:
+    """Shorten a tool error to the part that cannot contain the user's text."""
+    return re.sub(r"'[^']*'|\"[^\"]*\"", "'...'", str(error).split(":")[0])[:100]
+
+
 def run_agent_stream(
     llm: BaseLLM,
     db: Session,
     user_id: int,
     messages: list[dict[str, Any]],
     conversation_id: int | None = None,
+    trace: ChatTrace | None = None,
 ) -> Iterator[tuple[str, dict[str, Any]]]:
     """Run the streaming tool-calling loop up to MAX_AGENT_STEPS.
 
@@ -47,6 +71,7 @@ def run_agent_stream(
     Also yields a final ("_result", {"text": ..., "metadata": ...}) internal tuple
     so the caller can persist the assistant message.
     """
+    trace = trace or ChatTrace()
     tools = get_tool_schemas()
     working_messages = list(messages)
     final_text_parts: list[str] = []
@@ -63,15 +88,24 @@ def run_agent_stream(
 
         step_text_parts: list[str] = []
         requested_tool_calls = None
+        usage = None
+        waited_ms = 0.0
 
         for chunk in llm.stream_chat(working_messages, tools=tools if tools else None):
+            usage = chunk.usage or usage
             if chunk.type == "text":
                 step_text_parts.append(chunk.text)
                 final_text_parts.append(chunk.text)
                 yield ("token", {"text": chunk.text})
             elif chunk.type == "tool_calls":
                 requested_tool_calls = chunk.tool_calls
+            elif chunk.type == "waiting":
+                trace.add_wait(step, chunk.wait_reason, chunk.wait_seconds * 1000)
+                waited_ms += chunk.wait_seconds * 1000
+                yield ("step", {"label": _wait_label(chunk), "tool": None, "step": step})
             elif chunk.type == "error":
+                trace.add_model_call(step, llm.provider, step_started, usage, "failed", waited_ms)
+                trace.status = "failed"
                 if created_tasks or completed_actions:
                     partial_note = (
                         f"\n\nNote: {chunk.error_message} "
@@ -92,7 +126,18 @@ def run_agent_stream(
             elif chunk.type == "done":
                 pass
 
+        call_count = len(requested_tool_calls or [])
+        trace.add_model_call(
+            step,
+            llm.provider,
+            step_started,
+            usage,
+            f"{call_count} tool{'s' if call_count > 1 else ''}" if call_count else "answer",
+            waited_ms,
+        )
+
         if not requested_tool_calls:
+            trace.status = "completed"
             # Model finished with a normal text response
             log_event(
                 logger,
@@ -138,7 +183,10 @@ def run_agent_stream(
                 label = f"{label} ({idx} of {total_calls})"
             yield ("step", {"label": label, "tool": tc.name, "step": step})
 
+            tool_started = time.perf_counter()
             result = execute_tool(db, user_id, tc.name, tc.arguments)
+            tool_ms = elapsed_ms(tool_started)
+            result_count = _count_results(result)
 
             if "error" in result:
                 failed_actions.append(f"{tc.name}: {result['error']}")
@@ -151,8 +199,10 @@ def run_agent_stream(
                     conversation_id=conversation_id,
                     tool_name=tc.name,
                     step=step,
-                    error=result["error"],
+                    duration_ms=tool_ms,
+                    reason=_loggable_error(result["error"]),
                 )
+                trace.add_tool_call(step, tc.name, tool_ms, "failed")
             else:
                 completed_actions.append(tc.name)
                 log_event(
@@ -164,7 +214,11 @@ def run_agent_stream(
                     conversation_id=conversation_id,
                     tool_name=tc.name,
                     step=step,
+                    duration_ms=tool_ms,
+                    result_count=result_count,
                 )
+                found = "ok" if result_count is None else f"{result_count} results"
+                trace.add_tool_call(step, tc.name, tool_ms, found)
 
             # Collect rich UI metadata from tool outputs
             if "task" in result and isinstance(result["task"], dict):
@@ -196,6 +250,7 @@ def run_agent_stream(
             )
 
     # Step limit reached
+    trace.status = "step limit reached"
     limit_msg = (
         "\n\nI reached the maximum number of steps (8) for this request."
     )

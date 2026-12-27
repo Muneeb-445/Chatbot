@@ -4,12 +4,21 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import sys
 import uuid
 from contextvars import ContextVar
+from copy import copy
 from datetime import datetime, timezone
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from typing import Any, Mapping
+
+from app.core.log_tables import TableFormatter, is_for_terminal
+
+MAX_LOG_FILE_BYTES = 5 * 1024 * 1024
+LOG_FILE_COUNT = 5  # the oldest is deleted
 
 
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
@@ -64,11 +73,17 @@ def clear_log_context(tokens: tuple[Any, Any, Any]) -> None:
     request_id_var.set(None)
 
 
+def _is_secret(key: str, value: Any) -> bool:
+    if key.endswith("_tokens") and (value is None or type(value) is int):
+        return False  # a token count, such as input_tokens
+    return bool(_SECRET_KEYS.search(key))
+
+
 def redact(value: Any) -> Any:
     """Recursively redact credentials and common secret-bearing values."""
     if isinstance(value, Mapping):
         return {
-            str(key): "[REDACTED]" if _SECRET_KEYS.search(str(key)) else redact(item)
+            str(key): "[REDACTED]" if _is_secret(str(key), item) else redact(item)
             for key, item in value.items()
         }
     if isinstance(value, (list, tuple)):
@@ -126,36 +141,107 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(redact(payload), ensure_ascii=False, default=str)
 
 
-def configure_logging(level: str = "INFO", log_format: str = "json") -> None:
-    """Configure the application-wide root logger."""
-    numeric_level = getattr(logging, level.upper(), logging.INFO)
-    handler = logging.StreamHandler(sys.stdout)
-    if log_format.lower() == "json":
-        handler.setFormatter(JsonFormatter())
-    else:
-        class TextFormatter(logging.Formatter):
-            def format(self, record: logging.LogRecord) -> str:
-                record.request_id = request_id_var.get() or "-"
-                record.user_id = user_id_var.get() or "-"
-                record.conversation_id = conversation_id_var.get() or "-"
-                record.event_name = getattr(record, "event", "-")
-                return super().format(record)
+class TextFormatter(logging.Formatter):
+    """One line per event, without its details."""
 
-        handler.setFormatter(
-            TextFormatter(
-                "%(asctime)s %(levelname)s [%(name)s] "
-                "request_id=%(request_id)s user_id=%(user_id)s "
-                "conversation_id=%(conversation_id)s event=%(event_name)s %(message)s"
-            )
+    def __init__(self) -> None:
+        super().__init__(
+            "%(asctime)s %(levelname)s [%(name)s] "
+            "request_id=%(request_id)s user_id=%(user_id)s "
+            "conversation_id=%(conversation_id)s event=%(event_name)s %(message)s"
         )
 
+    def format(self, record: logging.LogRecord) -> str:
+        record = copy(record)  # the file handler formats the same record
+        record.request_id = request_id_var.get() or "-"
+        record.user_id = user_id_var.get() or "-"
+        record.conversation_id = conversation_id_var.get() or "-"
+        record.event_name = getattr(record, "event", "-")
+        return super().format(record)
+
+
+class LogFileHandler(RotatingFileHandler):
+    """Write JSON lines to a file of limited size. Problems never stop the app."""
+
+    def __init__(self, path: Path):
+        super().__init__(
+            path,
+            maxBytes=MAX_LOG_FILE_BYTES,
+            backupCount=LOG_FILE_COUNT - 1,
+            encoding="utf-8",
+            delay=True,
+        )
+        self.setFormatter(JsonFormatter())
+        self._warned = False
+
+    def doRollover(self) -> None:
+        try:
+            super().doRollover()
+        except OSError:
+            # Windows cannot rename a file that another program has open. Keep writing to it
+            self.stream = self._open()
+
+    def handleError(self, record: logging.LogRecord) -> None:
+        if not self._warned:
+            self._warned = True
+            print(f"Warning: cannot write the log file {self.baseFilename}", file=sys.stderr)
+
+
+def _terminal_handler(log_format: str) -> logging.Handler:
+    handler = logging.StreamHandler(sys.stdout)
+    if log_format == "json":
+        handler.setFormatter(JsonFormatter())
+    elif log_format == "text":
+        handler.setFormatter(TextFormatter())
+    else:
+        colour = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+        if colour and os.name == "nt":
+            os.system("")  # turns on colours in older Windows terminals
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(errors="backslashreplace")  # characters the terminal lacks
+        handler.setFormatter(TableFormatter(request_id_var.get, redact, colour))
+        handler.addFilter(is_for_terminal)
+    return handler
+
+
+def _file_handler(path: str) -> logging.Handler | None:
+    try:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        return LogFileHandler(Path(path))
+    except OSError:
+        print(f"Warning: cannot write the log file {path}", file=sys.stderr)
+        return None
+
+
+def configure_logging(level: str = "INFO", log_format: str = "table", log_file: str = "") -> None:
+    """Send logs to the terminal in the chosen format and, as JSON, to a file."""
+    numeric_level = getattr(logging, level.upper(), logging.INFO)
+    log_format = log_format.lower()
+
     root = logging.getLogger()
-    root.handlers.clear()
-    root.addHandler(handler)
+    for handler in root.handlers[:]:
+        root.removeHandler(handler)
+        if isinstance(handler, LogFileHandler):
+            handler.close()
+    root.addHandler(_terminal_handler(log_format))
+    file_handler = _file_handler(log_file) if log_file else None
+    if file_handler:
+        root.addHandler(file_handler)
     root.setLevel(numeric_level)
 
-    logging.getLogger("uvicorn.access").setLevel(numeric_level)
+    if log_format == "table":
+        # Show uvicorn's messages as rows too, instead of in its own format
+        for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+            logging.getLogger(name).handlers.clear()
+            logging.getLogger(name).propagate = True
     logging.getLogger("uvicorn.error").setLevel(numeric_level)
+    # Every request, and every call to Groq, is already logged by the app itself
+    logging.getLogger("uvicorn.access").setLevel(max(numeric_level, logging.WARNING))
+    logging.getLogger("httpx").setLevel(max(numeric_level, logging.WARNING))
+    # Loading the models is logged by the integrations
+    logging.getLogger("sentence_transformers").setLevel(max(numeric_level, logging.WARNING))
+    # Reports harmless font problems, sometimes for every page of a PDF
+    logging.getLogger("pdfminer").setLevel(logging.ERROR)
 
 
 def log_event(logger: logging.Logger, level: str, event: str, message: str, **fields: Any) -> None:

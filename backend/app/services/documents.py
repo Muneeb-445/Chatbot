@@ -103,17 +103,36 @@ def _process_document(document_id: int) -> None:
         document.status = "processing"
         db.commit()
 
+        read_started = time.perf_counter()
         loaded = load_document(file_storage.resolve(document.file_path))
+        chunk_started = time.perf_counter()
         chunks = build_chunks(loaded)
+        save_started = time.perf_counter()
         document.page_count = loaded.page_count
         if not chunks:
             document.status = "failed"
             document.error_message = "This PDF seems to be a scan with no readable text."
             db.commit()
+            log_event(
+                logger,
+                "warning",
+                "document_processing_failed",
+                "PDF document has no readable text",
+                document_id=document.id,
+                user_id=document.user_id,
+                reason="no readable text",
+                duration_ms=round((time.perf_counter() - started) * 1000, 2),
+            )
             return
 
         _store_chunks(db, document, loaded, chunks)
         db.commit()
+        finished = time.perf_counter()
+        stages = {
+            "Read text and tables": chunk_started - read_started,
+            "Clean, chunk, embed": save_started - chunk_started,
+            "Save": finished - save_started,
+        }
         log_event(
             logger,
             "info",
@@ -123,7 +142,11 @@ def _process_document(document_id: int) -> None:
             user_id=document.user_id,
             chunk_count=len(chunks),
             page_count=document.page_count,
-            duration_ms=round((time.perf_counter() - started) * 1000, 2),
+            duration_ms=round((finished - started) * 1000, 2),
+            stages=[
+                {"stage": name, "duration_ms": round(seconds * 1000, 2)}
+                for name, seconds in stages.items()
+            ],
         )
     except Exception:
         db.rollback()

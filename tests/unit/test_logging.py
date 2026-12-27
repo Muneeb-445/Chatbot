@@ -58,3 +58,14 @@ def test_explicit_conversation_id_overrides_missing_context():
 
     payload = json.loads(stream.getvalue())
     assert payload["conversation_id"] == 31
+
+
+def test_token_counts_are_shown_but_other_tokens_are_not():
+    fields = {"input_tokens": 1492, "output_tokens": None, "access_token": "abc", "x_tokens": "abc"}
+
+    assert redact(fields) == {
+        "input_tokens": 1492,
+        "output_tokens": None,
+        "access_token": "[REDACTED]",
+        "x_tokens": "[REDACTED]",
+    }

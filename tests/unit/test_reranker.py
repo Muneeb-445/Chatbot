@@ -17,7 +17,7 @@ class FakeModel:
     def __init__(self):
         self.calls: list[int] = []
 
-    def predict(self, pairs, batch_size):
+    def predict(self, pairs, batch_size, show_progress_bar):
         self.calls.append(len(pairs))
         return [int(text.split()[-1]) for _, text in pairs]
 

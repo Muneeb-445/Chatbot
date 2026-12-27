@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.errors import register_error_handlers
 from app.api.middleware import register_request_middleware
-from app.api.routers import auth, chat, conversations, documents, memories, notes, tasks
+from app.api.routers import auth, chat, conversations, documents, health, memories, notes, tasks
 from app.core.config import PROJECT_ROOT, get_settings
 from app.core.logging_config import configure_logging, log_event
 from app.db.migrate import init_db
@@ -32,7 +32,6 @@ async def lifespan(_app: FastAPI):
         )
     Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
     init_db()
-    configure_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
     log_event(
         logger,
         "info",
@@ -47,7 +46,7 @@ async def lifespan(_app: FastAPI):
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
     settings = get_settings()
-    configure_logging(settings.LOG_LEVEL, settings.LOG_FORMAT)
+    configure_logging(settings.LOG_LEVEL, settings.LOG_FORMAT, settings.LOG_FILE)
     application = FastAPI(
         title="AI Personal Assistant",
         version="1.0.0",
@@ -72,10 +71,7 @@ def create_app() -> FastAPI:
     application.include_router(notes.router)
     application.include_router(documents.router)
     application.include_router(tasks.router)
-
-    @application.get("/api/health")
-    def health():
-        return {"status": "ok", "llm_mode": get_settings().LLM_MODE}
+    application.include_router(health.router)
 
     if FRONTEND_DIR.exists():
         application.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")

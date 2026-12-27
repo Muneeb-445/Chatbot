@@ -19,6 +19,16 @@ def get(db: Session, user_id: int, note_id: int) -> Note | None:
     return db.query(Note).filter(Note.id == note_id, Note.user_id == user_id).first()
 
 
+def find(db: Session, user_id: int, note_ids: list[int]) -> list[Note]:
+    """Return the given notes that belong to the user."""
+    return (
+        db.query(Note)
+        .filter(Note.user_id == user_id, Note.id.in_(note_ids))
+        .order_by(Note.id)
+        .all()
+    )
+
+
 def search(
     db: Session, user_id: int, embedding: list[float], limit: int
 ) -> list[tuple[Note, float]]:
@@ -34,13 +44,20 @@ def search(
     return [(note, dist) for note, dist in rows]
 
 
-def add(
-    db: Session, user_id: int, *, title: str, body: str, tags: str, embedding: list[float]
-) -> Note:
-    note = Note(user_id=user_id, title=title, body=body, tags=tags, embedding=embedding)
+def add(db: Session, user_id: int, *, title: str, body: str, tags: str) -> Note:
+    note = Note(user_id=user_id, title=title, body=body, tags=tags)
     db.add(note)
     return note
 
 
 def delete(db: Session, note: Note) -> None:
     db.delete(note)
+
+
+def delete_many(db: Session, user_id: int, note_ids: list[int]) -> int:
+    """Delete the given notes owned by user_id and return how many were removed."""
+    return (
+        db.query(Note)
+        .filter(Note.user_id == user_id, Note.id.in_(note_ids))
+        .delete(synchronize_session=False)
+    )

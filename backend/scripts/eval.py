@@ -9,9 +9,12 @@ Uses the chatbot_test database and Redis database 15, which are erased first.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
+
+os.environ["LOG_FILE"] = ""  # before the app is imported: keep test chats out of the real logs
 
 from fastapi.testclient import TestClient
 
@@ -83,8 +86,6 @@ def run_eval() -> int:
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         tmp_path = Path(tmp)
-        import os
-
         database_url = get_test_database_url()
         os.environ["DATABASE_URL"] = database_url
         redis_url = get_test_redis_url()

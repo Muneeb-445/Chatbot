@@ -7,7 +7,7 @@ A full-stack personal AI assistant built with **FastAPI**, **SQLAlchemy**, **Pos
 - **Authentication:** Email/password registration and sign-in with bcrypt password hashing, JWT authentication and token revocation, login rate limiting, and account deletion.
 - **Streaming Chat:** Server-Sent Events (SSE) responses with persistent conversation history, automatic titles, and bounded context with running summaries.
 - **Long-Term Memory:** Save, list, and delete personal facts and preferences, with filtering for sensitive values such as passwords and API keys.
-- **Notes & Semantic Search:** Create, edit, and search notes by meaning using local `all-MiniLM-L6-v2` embeddings and pgvector.
+- **Notes & Semantic Search:** Create, edit, delete, and search notes by meaning, one by one or several at once in chat, using local `all-MiniLM-L6-v2` embeddings and pgvector.
 - **PDF Intelligence (RAG):** Upload PDFs (up to 20 MB), extract text, headings and tables with page numbers, read scanned pages with offline OCR, find passages by keywords and by meaning, and summarize documents with page citations.
 - **Tasks:** Create and manage tasks manually or through natural-language chat requests, including relative due dates such as `"tomorrow"`.
 - **Multi-Step Tool-Calling Agent:** The assistant can invoke tools and use their results in later steps, up to a maximum of eight steps per request.
@@ -124,6 +124,45 @@ cd backend
 python -m scripts.reprocess_documents
 ```
 
+## Logs and Health Check
+
+The terminal shows one row per event, and a table after every chat answer and every processed PDF:
+
+```text
+CHAT 0e2a4e | user 1 | chat 1 | openai/gpt-oss-20b | completed
+STEP  WHAT                      TIME  SHARE  TOKENS IN  TOKENS OUT  RESULT
+----  ----------------------  ------  -----  ---------  ----------  ---------
+1     Groq: choose a tool     0.51 s    18%       1576          68  1 tool
+1     Tool: search_documents  1.61 s    56%          -           -  6 results
+2     Groq: write the answer  0.64 s    22%       2324         115  answer
+-     Other                   0.13 s     4%          -           -  -
+----  ----------------------  ------  -----  ---------  ----------  ---------
+      TOTAL                   2.89 s   100%       3900         183
+      First word after        2.83 s
+```
+
+Rows with the same `ID` belong to the same request. The same events, with more details, are saved as JSON in
+`backend/data/logs/app.log`. Logs never contain questions, answers, notes, or PDF text.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `LOG_FORMAT` | table | Terminal format: `table`, `json`, or `text`. Use `json` on a server |
+| `LOG_FILE` | backend/data/logs/app.log | Log file, at most 5 files of 5 MB; leave empty for no file |
+| `LOG_LEVEL` | INFO | Least important level to log |
+| `GROQ_DAILY_TOKENS` | 200000 | Groq's daily token limit for `GROQ_MODEL`, used by the report below. Check it when you change the model |
+
+A row such as `Waiting: limit` in the chat table is time spent waiting for Groq's limit, not work.
+
+Summarize the saved logs (average and slowest times, tokens per model, Groq errors, and an estimate of the daily tokens left):
+
+```powershell
+cd backend
+python -m scripts.log_report --hours 24
+```
+
+`GET /api/health` tests PostgreSQL and Redis. It returns `ok`, `degraded` (Redis is down, the app still works), or
+`down` with status 503 (the database is down).
+
 ## Database Migrations
 
 This project uses Alembic. Migration commands run from the repository root:
@@ -177,11 +216,11 @@ sent from the same computer can still set `X-Forwarded-For`.
 
 ## Troubleshooting
 
-- **Log shows `rate_limit_redis_unavailable`:** Redis is not running. Run `docker compose up -d --wait`.
+- **Log shows `redis` with the result `failed`:** Redis is not running. Run `docker compose up -d --wait`.
 - **Connection refused on port 5434:** The database is not running. Start Docker Desktop, then run `docker compose up -d --wait`.
 - **`DATABASE_URL must be set`:** Add the PostgreSQL settings from the Quick Start to `.env`.
 
 - **Invalid API key:** If you see `"Groq API key is invalid"`, verify `GROQ_API_KEY` in `.env` has no extra spaces or quotes, and restart the server.
-- **Rate limit (HTTP 429):** Groq's free tier has per-minute token/request limits. The backend automatically retries up to 3 times with backoff; if it still fails, wait a moment and click **Retry**.
+- **Rate limit (HTTP 429):** Groq's free tier has per-minute token/request limits. The backend waits as long as Groq asks, up to a minute per call, and the chat shows the wait; if it still fails, wait a moment and click **Retry**. The log row of the failed call shows which limit was reached; a daily limit takes longer to free up.
 - **Model not found:** If Groq returns a model error, check the active model IDs in the Groq Console and update `GROQ_MODEL` in `.env`.
 - **Model does not support tools:** Some smaller or preview models on Groq do not support OpenAI-style `tools` function calling. Choose a tool-capable model such as `openai/gpt-oss-20b`.

@@ -38,3 +38,7 @@ class NoteOut(BaseModel):
 
 class NoteSearchHitOut(NoteOut):
     score: float
+
+
+class BulkDeleteNotesRequest(BaseModel):
+    note_ids: list[int] = Field(..., min_length=1, max_length=1000)

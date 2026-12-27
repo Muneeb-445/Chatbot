@@ -1,6 +1,9 @@
 """Shared fixtures. Tests use the chatbot_test database and Redis database 15 in Docker."""
 
+import os
 from pathlib import Path
+
+os.environ["LOG_FILE"] = ""  # before the app is imported: tests never write the real log file
 
 import pytest
 from fastapi.testclient import TestClient

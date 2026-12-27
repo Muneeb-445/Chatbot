@@ -40,4 +40,4 @@ class TaskOut(BaseModel):
 
 
 class BulkDeleteTasksRequest(BaseModel):
-    task_ids: list[int] = Field(..., min_length=1, max_length=50)
+    task_ids: list[int] = Field(..., min_length=1, max_length=1000)

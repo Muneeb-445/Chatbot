@@ -10,6 +10,16 @@ def test_relative_upload_dir_is_resolved_from_project_root(monkeypatch):
     assert Settings().UPLOAD_DIR == str((PROJECT_ROOT / "data" / "uploads").resolve())
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("", ""), (" ", ""), ("logs/a.log", str((PROJECT_ROOT / "logs" / "a.log").resolve()))],
+)
+def test_log_file_can_be_turned_off_or_relative(monkeypatch, value, expected):
+    monkeypatch.setenv("LOG_FILE", value)
+
+    assert Settings().LOG_FILE == expected
+
+
 @pytest.mark.parametrize("url", ["", "mysql://user:hunter2@localhost/db"])
 def test_database_url_must_be_postgres_and_is_not_leaked(monkeypatch, url):
     monkeypatch.setenv("DATABASE_URL", url)

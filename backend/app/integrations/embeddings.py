@@ -44,7 +44,7 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     model = _get_model()
     # Set on every call: the limit only applies to the current thread
     torch.set_num_threads(get_settings().MAX_CPU_THREADS)
-    vectors = model.encode(texts, normalize_embeddings=True)
+    vectors = model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
     return [v.tolist() for v in vectors]
 
 

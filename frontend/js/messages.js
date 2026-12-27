@@ -74,6 +74,31 @@ export function appendTaskCard(row, task) {
   row.appendChild(card);
 }
 
+async function sendDelete(path, options) {
+  const res = await apiFetch(path, options);
+  if (!res.ok) throw new Error("Could not delete. Please try again.");
+  return res.json();
+}
+
+// Do what the user confirmed, and return the text of the success message
+async function runConfirmedAction({ action, target_id: id, target_ids: ids }) {
+  if (action === "delete_task") {
+    await sendDelete(`/api/tasks/${id}`, { method: "DELETE" });
+    return "Task deleted.";
+  }
+  if (action === "delete_tasks") {
+    const body = JSON.stringify({ task_ids: ids });
+    const data = await sendDelete("/api/tasks/bulk-delete", { method: "POST", body });
+    return `Deleted ${data.deleted_count} task(s).`;
+  }
+  if (action === "delete_notes") {
+    const body = JSON.stringify({ note_ids: ids });
+    const data = await sendDelete("/api/notes/bulk-delete", { method: "POST", body });
+    return `Deleted ${data.deleted_count} note(s).`;
+  }
+  throw new Error("This action is not supported.");
+}
+
 export function appendConfirmationBar(row, payload) {
   const bar = document.createElement("div");
   bar.className = "confirm-bar";
@@ -93,22 +118,13 @@ export function appendConfirmationBar(row, payload) {
   confirmBtn.type = "button";
   confirmBtn.textContent = "Confirm";
   confirmBtn.addEventListener("click", async () => {
-    if (payload.action === "delete_task" && payload.target_id) {
-      const res = await apiFetch(`/api/tasks/${payload.target_id}`, { method: "DELETE" });
-      if (res.ok) {
-        bar.remove();
-        showToast("Task deleted.", "success");
-      }
-    } else if (payload.action === "delete_tasks" && Array.isArray(payload.target_ids) && payload.target_ids.length > 0) {
-      const res = await apiFetch("/api/tasks/bulk-delete", {
-        method: "POST",
-        body: JSON.stringify({ task_ids: payload.target_ids }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        bar.remove();
-        showToast(`Deleted ${data.deleted_count} task(s).`, "success");
-      }
+    confirmBtn.disabled = true;
+    try {
+      showToast(await runConfirmedAction(payload), "success");
+      bar.remove();
+    } catch (err) {
+      confirmBtn.disabled = false;
+      showToast(err.message || "Could not delete. Please try again.", "error");
     }
   });
 

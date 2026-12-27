@@ -48,7 +48,9 @@ def score_texts(question: str, texts: list[str]) -> list[float] | None:
     # Set on every call: the limit only applies to the current thread
     torch.set_num_threads(get_settings().MAX_CPU_THREADS)
     try:
-        scores = model.predict([(question, text) for text in texts], batch_size=16)
+        scores = model.predict(
+            [(question, text) for text in texts], batch_size=16, show_progress_bar=False
+        )
     except Exception:
         logger.exception("Reranking failed", extra={"event": "reranking_failed"})
         return None

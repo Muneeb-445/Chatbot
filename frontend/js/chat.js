@@ -91,6 +91,7 @@ async function sendChatMessage(messageText) {
           }
           stepEl.textContent = payload.label;
         } else if (eventType === "token") {
+          row.querySelector(".step-indicator")?.remove(); // that step is over
           fullText += payload.text || "";
           bubble.innerHTML = renderSafeMarkdown(fullText);
           el("chat-feed").scrollTop = el("chat-feed").scrollHeight;

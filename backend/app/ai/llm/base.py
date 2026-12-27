@@ -17,17 +17,31 @@ class ToolCallDelta:
 
 
 @dataclass
+class TokenUsage:
+    """Tokens of one model call, as counted by the provider."""
+
+    input_tokens: int
+    output_tokens: int
+
+
+@dataclass
 class LLMChunk:
     """Normalized streaming event yielded by any LLM provider."""
 
-    type: str  # "text" | "tool_calls" | "error" | "done"
+    type: str  # "text" | "tool_calls" | "waiting" | "error" | "done"
     text: str = ""
     tool_calls: list[ToolCallDelta] = field(default_factory=list)
     error_message: str = ""
+    wait_seconds: float = 0  # for "waiting": the provider pauses before it tries again
+    wait_reason: str = ""  # "limit" | "connection"
+    usage: TokenUsage | None = None  # on the last chunk, when the provider reports it
 
 
 class BaseLLM(ABC):
     """Interface that all LLM providers must implement."""
+
+    provider = "model"  # names used in the logs
+    model = ""
 
     @abstractmethod
     def stream_chat(

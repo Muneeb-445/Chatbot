@@ -34,7 +34,7 @@ class UpdateTaskArgs(BaseModel):
 
 
 class UpdateTasksArgs(BaseModel):
-    task_ids: list[int] = Field(default_factory=list, max_length=50)
+    task_ids: list[int] = Field(default_factory=list, max_length=1000)
     update_all: bool = False
     only_missing_due_date: bool = False
     due_date: str | None = Field(default=None, max_length=40)
@@ -50,7 +50,7 @@ class DeleteTaskArgs(BaseModel):
 
 
 class DeleteTasksArgs(BaseModel):
-    task_ids: list[int] = Field(default_factory=list, max_length=50)
+    task_ids: list[int] = Field(default_factory=list, max_length=1000)
     delete_all: bool = False
 
 
