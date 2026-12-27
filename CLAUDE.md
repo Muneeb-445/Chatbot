@@ -13,6 +13,7 @@ python -m alembic upgrade head                     # apply migrations
 python -m alembic revision -m "describe change"    # new migration
 cd backend; uvicorn app.main:app --reload          # run the app on http://localhost:8000
 cd backend; python -m scripts.eval                 # evaluation script
+cd backend; python -m scripts.eval_search          # PDF search quality (local questions in backend/data/)
 cd backend; python -m scripts.seed                 # demo user with sample data
 ```
 
@@ -41,17 +42,18 @@ ChatBot/
 │   │   │   ├── testing.py          # erases and locates the test PostgreSQL and Redis databases
 │   │   │   └── models/             # SQLAlchemy tables, per feature
 │   │   ├── ingestion/              # data ingestion layer
-│   │   │   ├── pipeline.py         # chunk -> embed
-│   │   │   ├── chunker.py
-│   │   │   └── loaders/            # base.py, pdf.py, registry.py (file extension -> loader)
+│   │   │   ├── pipeline.py         # clean -> chunk -> embed
+│   │   │   ├── cleaner.py          # characters, split words, headers/footers, paragraphs
+│   │   │   ├── chunker.py          # recursive: paragraph -> sentence -> word
+│   │   │   └── loaders/            # base.py, pdf.py, pdf_tables.py, registry.py (file extension -> loader)
 │   │   ├── ai/
 │   │   │   ├── agent.py            # tool-calling loop
 │   │   │   ├── prompts.py          # system prompt
 │   │   │   ├── llm/                # base.py, mock.py, groq.py, factory.py
 │   │   │   └── tools/              # registry + thin wrappers over services
-│   │   └── integrations/           # embeddings.py, file_storage.py
+│   │   └── integrations/           # embeddings.py, ocr.py, file_storage.py
 │   ├── data/                       # runtime data, git-ignored
-│   └── scripts/                    # seed.py, eval.py
+│   └── scripts/                    # seed.py, eval.py, eval_search.py, reprocess_documents.py
 ├── alembic/
 ├── docker/postgres/init/           # runs once, when the database volume is created
 ├── docker-compose.yml              # PostgreSQL + pgvector, Redis
@@ -81,10 +83,10 @@ AI tool ──┘       │
 - **Routers** handle HTTP only: read the request, call a service, return a schema. No queries or business rules.
 - **Services** hold business rules and decide when to commit. They never import FastAPI. They raise errors from `core/exceptions.py`, which `api/errors.py` maps to HTTP responses.
 - **Repositories** only run queries. Queries on user-owned data are always filtered by `user_id`. They do not commit.
-- **Schemas and models** stay separate; endpoints always declare a `response_model`.
+- **Schemas and models** stay separate; endpoints that return stored data declare a `response_model`.
 - **AI tools** call the same services as routers, so each rule is written once. Document tools search through `services/documents.py`.
 - **Ingestion** turns files into embedded chunks and has no database access; `services/documents.py` stores and searches them.
-- **Integrations** are the only place that calls the embedding model or reads and writes uploaded files. Vector queries are ordinary database queries and belong in repositories.
+- **Integrations** are the only place that calls the embedding or OCR models, or reads and writes uploaded files. Vector queries are ordinary database queries and belong in repositories.
 - Lower layers never import from higher ones.
 - Use `db_session.SessionLocal` through the module (`from app.db import session as db_session`), so tests can rebind the database.
 
@@ -96,20 +98,23 @@ AI tool ──┘       │
 - **AI tool:** arguments, schema and handler in `ai/tools/`, registered in `registry.py`, with a label in `ai/agent.py`.
 - **Frontend view:** a module in `frontend/js/` with an `init...()` function called from `main.js`; use `onViewOpen` to load its data.
 
-## Data storage
+## Data and safety
 
-| Data | Setting | Location |
-|---|---|---|
-| All tables, including `notes.embedding` and `document_chunks` | `DATABASE_URL` (required) | PostgreSQL in Docker, volume `chatbot_postgres_data` |
-| Original PDFs | `UPLOAD_DIR` | `backend/data/uploads/<user_id>/` |
+- PostgreSQL (`DATABASE_URL`, required) holds all tables, including `notes.embedding` and `document_chunks`. Original PDFs are in `UPLOAD_DIR` (`backend/data/uploads/<user_id>/`).
+- Never run `docker compose down -v`; it deletes the database. Ports 5432 and 5433 belong to other projects.
+- Never commit `data/` or `.env`. Never read `X-Forwarded-For` in code; it can be faked.
+- Redis (`REDIS_URL`) holds only expiring rate limit counters. The app must keep working without it.
+- Chunks are removed by `ON DELETE CASCADE`; `services/documents.py` also deletes the document's file.
+- The embedding model ignores text past 256 tokens, so chunks are limited to 150 (`ingestion/chunker.py`). After changing ingestion or search, run `scripts.eval_search`, then `scripts.reprocess_documents` for stored PDFs (back up first).
+- PDF processing must stay light: one PDF at a time, `MAX_CPU_THREADS` (2), pdfplumber only on pages with a grid, OCR only on scanned pages (`MAX_OCR_PAGES`, 30). PDFium is not thread-safe; use it only inside `process_document`.
+- Embeddings are `vector(384)`. Changing the model needs a migration and re-embedding. Consider an HNSW index at tens of thousands of vectors.
+- Resolve `documents.file_path` with `file_storage.resolve()`; older rows use other path formats.
 
-- Never commit `data/` or `.env`.
-- Redis (`REDIS_URL`) holds only rate limit counters, which expire by themselves. Keep it optional at runtime: chat is allowed and sign-in uses per-process limits while it is down.
-- Never read `X-Forwarded-For` in application code; it can be faked. Uvicorn's `--forwarded-allow-ips` handles trusted proxies.
-- Never run `docker compose down -v`; it deletes the database. Ports 5432 and 5433 belong to other PostgreSQL servers.
-- Deleting a document or user removes its chunks through `ON DELETE CASCADE`. `services/documents.py` also deletes a document's file.
-- Embeddings are `vector(384)`, searched exactly with cosine distance. Changing the model needs a migration and re-embedding. Consider an HNSW index at tens of thousands of vectors.
-- `documents.file_path` stores a key relative to `UPLOAD_DIR`, e.g. `12/<uuid>_report.pdf`. Older rows hold absolute paths or paths relative to `backend/`. Always go through `file_storage.resolve()`.
+## Known gaps
+
+- PDFs are processed in FastAPI `BackgroundTasks`, so a crash leaves them stuck in `processing`. Planned fix: a worker that takes jobs from the `documents` table.
+- Deleting an account leaves the user's PDFs on disk.
+- `SECRET_KEY` falls back to a public default when it is not set.
 
 ## Deliberately left out
 

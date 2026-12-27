@@ -44,6 +44,21 @@ def delete(db: Session, document: Document) -> None:
     db.delete(document)
 
 
+def list_ready_ids(db: Session) -> list[int]:
+    """Return the IDs of all users' processed documents. Only for maintenance scripts."""
+    rows = db.query(Document.id).filter(Document.status == "ready").order_by(Document.id)
+    return [document_id for (document_id,) in rows]
+
+
+def delete_chunks(db: Session, document: Document) -> int:
+    """Delete a document's chunks and return how many there were."""
+    return (
+        db.query(DocumentChunk)
+        .filter(DocumentChunk.document_id == document.id)
+        .delete(synchronize_session=False)
+    )
+
+
 def add_chunk(
     db: Session,
     document: Document,

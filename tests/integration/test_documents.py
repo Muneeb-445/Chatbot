@@ -1,7 +1,10 @@
 """Stage 5 tests: PDF upload, RAG citations, validation, and prompt-injection defense."""
 
+import io
+
 from fastapi.testclient import TestClient
-from helpers import make_simple_pdf
+from helpers import make_scan, make_simple_pdf
+from pypdf import PdfReader, PdfWriter
 
 from app.ai.tools.document_tools import DOCUMENT_TOOL_SCHEMAS
 
@@ -80,3 +83,39 @@ def test_pdf_upload_validation_and_cited_answer(client: TestClient):
         headers=h1,
     )
     assert big_res.status_code == 413
+
+
+def test_password_protected_and_scanned_pdfs(client: TestClient, monkeypatch):
+    user = client.post("/api/auth/register", json={"email": "d@example.com", "password": "Password1"}).json()
+    headers = {"Authorization": f"Bearer {user['access_token']}"}
+
+    def upload(content: bytes):
+        return client.post(
+            "/api/documents",
+            files={"file": ("a.pdf", content, "application/pdf")},
+            headers=headers,
+        )
+
+    def status(content: bytes) -> tuple[str, str]:
+        document = client.get(f"/api/documents/{upload(content).json()['id']}", headers=headers).json()
+        return document["status"], document["error_message"]
+
+    writer = PdfWriter(clone_from=io.BytesIO(make_simple_pdf("Our refund policy lasts 30 days.")))
+    writer.encrypt("secret", algorithm="AES-256")
+    locked = io.BytesIO()
+    writer.write(locked)
+    refused = upload(locked.getvalue())
+    assert refused.status_code == 400
+    assert "password" in refused.json()["detail"]
+
+    # One normal page and two scans, of which only the first can be read
+    results = iter(["Scanned contract about delivery.", ""])
+    monkeypatch.setattr("app.integrations.ocr.read_text", lambda image: next(results, ""))
+    mixed = PdfWriter(clone_from=io.BytesIO(make_simple_pdf("Our refund policy lasts 30 days.")))
+    mixed.append(PdfReader(io.BytesIO(make_scan("x", pages=2))))
+    out = io.BytesIO()
+    mixed.write(out)
+    assert status(out.getvalue()) == ("ready", "1 of 3 pages could not be read (scanned): 3")
+
+    # Only scans, none readable
+    assert status(make_scan("x"))[0] == "failed"

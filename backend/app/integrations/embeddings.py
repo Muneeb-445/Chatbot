@@ -5,8 +5,10 @@ from __future__ import annotations
 import logging
 from functools import lru_cache
 
+import torch
 from sentence_transformers import SentenceTransformer
 
+from app.core.config import get_settings
 from app.core.logging_config import log_event
 
 logger = logging.getLogger("chatbot.embeddings")
@@ -40,8 +42,18 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     if not texts:
         return []
     model = _get_model()
+    # Set on every call: the limit only applies to the current thread
+    torch.set_num_threads(get_settings().MAX_CPU_THREADS)
     vectors = model.encode(texts, normalize_embeddings=True)
     return [v.tolist() for v in vectors]
+
+
+def count_tokens(texts: list[str]) -> list[int]:
+    """Count the embedding model's tokens in each text."""
+    if not texts:
+        return []
+    encoded = _get_model().tokenizer(texts, add_special_tokens=False, verbose=False)
+    return [len(ids) for ids in encoded["input_ids"]]
 
 
 def cosine_similarity_score(distance: float) -> float:

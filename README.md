@@ -8,7 +8,7 @@ A full-stack personal AI assistant built with **FastAPI**, **SQLAlchemy**, **Pos
 - **Streaming Chat:** Server-Sent Events (SSE) responses with persistent conversation history, automatic titles, and bounded context with running summaries.
 - **Long-Term Memory:** Save, list, and delete personal facts and preferences, with filtering for sensitive values such as passwords and API keys.
 - **Notes & Semantic Search:** Create, edit, and search notes by meaning using local `all-MiniLM-L6-v2` embeddings and pgvector.
-- **PDF Intelligence (RAG):** Upload PDFs (up to 20 MB), extract and chunk text with page numbers, retrieve relevant passages, and summarize documents with page citations.
+- **PDF Intelligence (RAG):** Upload PDFs (up to 20 MB), extract text, headings and tables with page numbers, read scanned pages with offline OCR, retrieve relevant passages, and summarize documents with page citations.
 - **Tasks:** Create and manage tasks manually or through natural-language chat requests, including relative due dates such as `"tomorrow"`.
 - **Multi-Step Tool-Calling Agent:** The assistant can invoke tools and use their results in later steps, up to a maximum of eight steps per request.
 - **Destructive-Action Confirmation:** Chat-initiated task deletion asks for confirmation before deleting.
@@ -105,6 +105,22 @@ Run the 24-case evaluation script (works in `mock` mode or `groq` mode):
 ```bash
 cd backend
 python -m scripts.eval
+```
+
+## PDF Processing
+
+PDFs are processed one at a time with little CPU use. Change the limits in `.env` if needed:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `MAX_CPU_THREADS` | 2 | CPU threads for embeddings and OCR |
+| `MAX_OCR_PAGES` | 30 | Scanned pages read per PDF; each takes roughly 10-20 seconds |
+
+After changing how PDFs are processed, back up the database (see below) and process stored PDFs again:
+
+```powershell
+cd backend
+python -m scripts.reprocess_documents
 ```
 
 ## Database Migrations

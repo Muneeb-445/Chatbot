@@ -3,6 +3,7 @@
 import logging
 import time
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -12,9 +13,10 @@ from app.core.exceptions import InvalidInputError, NotFoundError, PayloadTooLarg
 from app.core.logging_config import log_event
 from app.db import session as db_session
 from app.db.models import Document
-from app.ingestion.loaders.pdf import has_pdf_signature, is_readable_pdf
+from app.ingestion.loaders.base import LoadedDocument
+from app.ingestion.loaders.pdf import has_pdf_signature, is_readable_pdf, needs_password
 from app.ingestion.loaders.registry import load_document
-from app.ingestion.pipeline import build_chunks
+from app.ingestion.pipeline import EmbeddedChunk, build_chunks
 from app.integrations import file_storage
 from app.integrations.embeddings import cosine_similarity_score, embed_texts
 from app.repositories import documents as document_repo
@@ -22,6 +24,12 @@ from app.repositories import documents as document_repo
 logger = logging.getLogger("chatbot.rag")
 
 MIN_RELEVANCE_SCORE = 0.15
+SEARCH_RESULT_LIMIT = 8
+
+# One PDF at a time limits CPU and memory use, and PDFium is not thread-safe
+_processing_lock = Lock()
+MAX_SUMMARY_EXCERPTS = 30
+MAX_SUMMARY_CHARS = 9000  # shared by the excerpts
 
 
 def list_documents(db: Session, user_id: int) -> list[Document]:
@@ -49,6 +57,10 @@ def _validate_pdf(filename: str, content: bytes) -> None:
         raise InvalidInputError(
             "Could not open this PDF. The file may be corrupted or encrypted."
         )
+    if needs_password(content):
+        raise InvalidInputError(
+            "This PDF is protected with a password. Remove the password and upload it again."
+        )
 
 
 def upload_document(db: Session, user_id: int, filename: str | None, content: bytes) -> Document:
@@ -65,7 +77,15 @@ def upload_document(db: Session, user_id: int, filename: str | None, content: by
 
 
 def process_document(document_id: int) -> None:
-    """Background job: ingest a stored document and record the outcome."""
+    """Background job: ingest a stored document and record the outcome.
+
+    Waits while another document is being processed.
+    """
+    with _processing_lock:
+        _process_document(document_id)
+
+
+def _process_document(document_id: int) -> None:
     db = db_session.SessionLocal()
     started = time.perf_counter()
     try:
@@ -77,25 +97,15 @@ def process_document(document_id: int) -> None:
         db.commit()
 
         loaded = load_document(file_storage.resolve(document.file_path))
-        document.page_count = loaded.page_count
         chunks = build_chunks(loaded)
+        document.page_count = loaded.page_count
         if not chunks:
             document.status = "failed"
             document.error_message = "This PDF seems to be a scan with no readable text."
             db.commit()
             return
 
-        for chunk in chunks:
-            document_repo.add_chunk(
-                db,
-                document,
-                page=chunk.page,
-                chunk_index=chunk.index,
-                text=chunk.text,
-                embedding=chunk.embedding,
-            )
-        document.status = "ready"
-        document.error_message = ""
+        _store_chunks(db, document, loaded, chunks)
         db.commit()
         log_event(
             logger,
@@ -123,6 +133,64 @@ def process_document(document_id: int) -> None:
         db.close()
 
 
+def _store_chunks(
+    db: Session, document: Document, loaded: LoadedDocument, chunks: list[EmbeddedChunk]
+) -> None:
+    for chunk in chunks:
+        document_repo.add_chunk(
+            db,
+            document,
+            page=chunk.page,
+            chunk_index=chunk.index,
+            text=chunk.text,
+            embedding=chunk.embedding,
+        )
+    document.page_count = loaded.page_count
+    document.status = "ready"
+    document.error_message = _unreadable_pages_message(loaded)
+
+
+def list_ready_document_ids(db: Session) -> list[int]:
+    return document_repo.list_ready_ids(db)
+
+
+def reprocess_document(document_id: int) -> tuple[int, int]:
+    """Replace a document's chunks using the current pipeline.
+
+    Returns the old and new number of chunks. The old chunks stay searchable until the
+    new ones are ready, and are kept when anything fails.
+    """
+    with _processing_lock:
+        with db_session.SessionLocal() as db:
+            document = document_repo.get_for_processing(db, document_id)
+            if document is None:
+                raise NotFoundError("Document not found.")
+            path = file_storage.resolve(document.file_path)
+
+        loaded = load_document(path)
+        chunks = build_chunks(loaded)
+        if not chunks:
+            raise InvalidInputError("No readable text was found.")
+
+        with db_session.SessionLocal() as db:
+            document = document_repo.get_for_processing(db, document_id)
+            if document is None:
+                raise NotFoundError("Document was deleted in the meantime.")
+            old_count = document_repo.delete_chunks(db, document)
+            _store_chunks(db, document, loaded, chunks)
+            db.commit()
+        return old_count, len(chunks)
+
+
+def _unreadable_pages_message(loaded: LoadedDocument) -> str:
+    """Tell the user which scanned pages are missing from search, if any."""
+    pages = loaded.unreadable_pages
+    if not pages:
+        return ""
+    listed = ", ".join(map(str, pages[:10])) + (", ..." if len(pages) > 10 else "")
+    return f"{len(pages)} of {loaded.page_count} pages could not be read (scanned): {listed}"
+
+
 def delete_document(db: Session, user_id: int, document_id: int) -> None:
     """Delete a document and its stored file. The database removes its chunks."""
     document = get_document(db, user_id, document_id)
@@ -133,7 +201,11 @@ def delete_document(db: Session, user_id: int, document_id: int) -> None:
 
 
 def search_chunks(
-    db: Session, user_id: int, query: str, document_id: int | None = None, limit: int = 5
+    db: Session,
+    user_id: int,
+    query: str,
+    document_id: int | None = None,
+    limit: int = SEARCH_RESULT_LIMIT,
 ) -> list[dict[str, Any]]:
     """Return the most relevant chunks owned by user_id, dropping weak matches."""
     matches = document_repo.search_chunks(
@@ -157,19 +229,19 @@ def summarize_documents(
 ) -> tuple[str, int]:
     """Build an extractive summary with page citations.
 
-    Combines the opening text of each group of three chunks. Returns the summary
-    and the number of chunks it covers; ("", 0) when there is nothing to read.
+    Uses the opening text of up to MAX_SUMMARY_EXCERPTS chunks, spread evenly so long
+    documents are covered from start to end. Short documents are included in full: a
+    text cut in the middle invites the model to make up the rest. Returns the summary and the total number
+    of chunks; ("", 0) when there is nothing to read.
     """
     rows = document_repo.list_chunks(db, user_id, document_id)
     if not rows:
         return "", 0
+    count = min(len(rows), MAX_SUMMARY_EXCERPTS)
     lines: list[str] = []
-    for i in range(0, len(rows), 3):
-        group = rows[i : i + 3]
-        (first, filename), (last, _) = group[0], group[-1]
-        page_span = (
-            f"p. {first.page}" if first.page == last.page else f"pp. {first.page}-{last.page}"
-        )
-        excerpt = " ".join(chunk.text[:220].strip() for chunk, _ in group)
-        lines.append(f"- [{filename}, {page_span}] {excerpt}...")
+    for i in range(count):
+        chunk, filename = rows[i * len(rows) // count]
+        excerpt = chunk.text[: MAX_SUMMARY_CHARS // count].strip()
+        cut = "... (cut)" if len(excerpt) < len(chunk.text) else ""
+        lines.append(f"- [{filename}, p. {chunk.page}] {excerpt}{cut}")
     return "Here is a summary of your document:\n" + "\n".join(lines), len(rows)

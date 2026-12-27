@@ -41,7 +41,7 @@ DOCUMENT_TOOL_SCHEMAS = [
         "type": "function",
         "function": {
             "name": "summarize_document",
-            "description": "Summarize the user's uploaded PDF document(s) using chunked map-reduce.",
+            "description": "Summarize the user's uploaded PDF document(s).",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -57,8 +57,8 @@ DOCUMENT_TOOL_SCHEMAS = [
 
 
 def run_search_documents(db: Session, user_id: int, args: SearchDocumentsArgs) -> dict:
-    """Return top 5 document chunks wrapped in <untrusted_data> tags."""
-    chunks = document_service.search_chunks(db, user_id, args.query, args.document_id, limit=5)
+    """Return the best document chunks wrapped in <untrusted_data> tags."""
+    chunks = document_service.search_chunks(db, user_id, args.query, args.document_id)
     return {
         "chunks": [
             {

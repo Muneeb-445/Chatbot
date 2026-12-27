@@ -81,8 +81,25 @@ def test_summary_is_in_reading_order(db, users, document):
     summary, count = document_service.summarize_documents(db, users[0].id)
 
     assert count == 2
-    assert "[a.pdf, pp. 1-2] page 1 page 2..." in summary
+    assert summary.endswith("- [a.pdf, p. 1] page 1\n- [a.pdf, p. 2] page 2")
     assert document_service.summarize_documents(db, users[1].id) == ("", 0)
+
+
+def test_summary_of_a_long_document_is_short_and_covers_all_of_it(db, users, document):
+    for page in range(3, 501):
+        document_repo.add_chunk(
+            db, document, page=page, chunk_index=0, text="word " * 200, embedding=_vector(1, 0)
+        )
+    db.commit()
+
+    summary, count = document_service.summarize_documents(db, users[0].id)
+
+    excerpts = summary.splitlines()[1:]
+    assert count == 500
+    assert len(excerpts) == document_service.MAX_SUMMARY_EXCERPTS
+    assert "p. 1]" in excerpts[0] and "p. 484]" in excerpts[-1]
+    assert excerpts[-1].endswith("... (cut)")
+    assert len(summary) < 11_000
 
 
 @pytest.mark.parametrize("target", ["document", "account"])

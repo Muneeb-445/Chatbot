@@ -39,6 +39,10 @@ class Settings(BaseSettings):
 
     # Limits & CORS
     MAX_UPLOAD_MB: int = 20
+    # Processing a PDF never uses more CPU threads than this, so the computer stays usable
+    MAX_CPU_THREADS: int = Field(default=2, ge=1)
+    # OCR takes several seconds per page, so only this many scanned pages are read per PDF
+    MAX_OCR_PAGES: int = Field(default=30, ge=0)
     CHAT_RATE_LIMIT_PER_MIN: int = Field(default=30, ge=1)
     MAX_MESSAGE_CHARS: int = 8000
     CORS_ORIGINS: str = "http://localhost:8000,http://127.0.0.1:8000"
