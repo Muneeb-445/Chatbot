@@ -1,4 +1,4 @@
-"""Document endpoints: PDF upload, status, listing, and deletion."""
+"""Document endpoints: PDF upload, retry, status, listing, and deletion."""
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile, status
 from sqlalchemy.orm import Session
@@ -30,6 +30,19 @@ def upload_document(
     """Upload a PDF (max 20 MB), validate it is a real PDF, and process in background."""
     content = file.file.read()
     document = document_service.upload_document(db, current_user.id, file.filename, content)
+    background_tasks.add_task(document_service.process_document, document.id)
+    return document
+
+
+@router.post("/{document_id}/retry", response_model=DocumentOut)
+def retry_document(
+    document_id: int,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Process a failed PDF again, in the background."""
+    document = document_service.retry_document(db, current_user.id, document_id)
     background_tasks.add_task(document_service.process_document, document.id)
     return document
 

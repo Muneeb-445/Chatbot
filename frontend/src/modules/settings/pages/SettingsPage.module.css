@@ -1,0 +1,29 @@
+.saves {
+  padding-right: 8px;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* The page does not move sideways when a scrollbar appears */
+  scrollbar-gutter: stable both-edges;
+}
+
+.content {
+  max-width: 744px;
+  margin: 0 auto;
+  padding: 40px 32px 32px;
+}
+
+.banner {
+  margin: -8px 0 16px;
+}
+
+@media (max-width: 767px) {
+  .content {
+    padding: 28px 16px 24px;
+  }
+}

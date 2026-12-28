@@ -1,0 +1,60 @@
+.task {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  margin-top: -1px;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-weight: 500;
+}
+
+.done {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+/* The whole text is in Edit */
+.description {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.date {
+  margin-right: 4px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  word-spacing: var(--mono-spacing);
+  font-size: var(--text-xs);
+  line-height: 19px;
+  white-space: nowrap;
+}
+
+.late {
+  color: var(--danger);
+}
+
+/* The button is larger than the line it is on */
+.menu {
+  height: 19px;
+  margin-right: -8px;
+  translate: 0 calc((19px - var(--control-height)) / 2);
+}
+
+@media (max-width: 767px) {
+  .date {
+    margin-right: 0;
+  }
+}

@@ -1,0 +1,5 @@
+.status {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}

@@ -138,8 +138,8 @@ def test_column_names_return_after_a_table(terminal):
     ("path", "status", "shown"),
     [
         ("/api/tasks", 200, True),
-        ("/static/js/main.js", 200, False),
-        ("/static/js/main.js", 404, True),
+        ("/assets/index-abc.js", 200, False),
+        ("/assets/index-abc.js", 404, True),
         ("/api/health", 200, False),
         ("/api/health", 503, True),
     ],

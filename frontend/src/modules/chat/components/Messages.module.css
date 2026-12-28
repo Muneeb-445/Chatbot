@@ -1,0 +1,69 @@
+.user {
+  align-self: flex-end;
+  max-width: 80%;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.assistant {
+  display: flex;
+  gap: 12px;
+}
+
+.answer {
+  display: grid;
+  flex: 1;
+  /* Without 0, a wide table would stretch the page */
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 11px;
+  min-width: 0;
+}
+
+.step {
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.step:empty {
+  display: none;
+}
+
+.loading {
+  display: grid;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  margin: 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.pages {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  word-spacing: var(--mono-spacing);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 767px) {
+  .assistant {
+    gap: 10px;
+  }
+
+  .user {
+    max-width: 288px;
+  }
+}

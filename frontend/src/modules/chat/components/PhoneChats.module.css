@@ -1,0 +1,9 @@
+.chats {
+  max-height: 50dvh;
+  margin: 12px -10px 16px;
+  overflow-y: auto;
+}
+
+.new {
+  width: 100%;
+}

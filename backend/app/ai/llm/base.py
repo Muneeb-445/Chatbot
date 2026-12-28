@@ -43,6 +43,10 @@ class BaseLLM(ABC):
     provider = "model"  # names used in the logs
     model = ""
 
+    def is_available(self) -> bool:
+        """Check quickly, without using tokens, if the provider would answer."""
+        return True
+
     @abstractmethod
     def stream_chat(
         self,

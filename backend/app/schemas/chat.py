@@ -1,16 +1,22 @@
 """Chat request shape."""
 
-from pydantic import BaseModel, Field, field_validator
+from typing import Self
+
+from pydantic import BaseModel, Field, model_validator
 
 
 class ChatRequest(BaseModel):
     conversation_id: int | None = None
-    message: str = Field(..., min_length=1, max_length=8000)
+    message: str = Field("", max_length=8000)
+    # Answer the last question of the conversation again, without a message
+    retry: bool = False
 
-    @field_validator("message")
-    @classmethod
-    def strip_message(cls, v: str) -> str:
-        cleaned = v.strip()
-        if not cleaned:
+    @model_validator(mode="after")
+    def check_message(self) -> Self:
+        self.message = self.message.strip()
+        if self.retry:
+            if self.message or self.conversation_id is None:
+                raise ValueError("A retry needs a conversation and no message.")
+        elif not self.message:
             raise ValueError("Message cannot be empty.")
-        return cleaned
+        return self

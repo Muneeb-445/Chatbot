@@ -1,9 +1,13 @@
 """Uploaded file storage on local disk."""
 
+import logging
 import uuid
 from pathlib import Path
 
 from app.core.config import BACKEND_DIR, get_settings
+from app.core.logging_config import log_event
+
+logger = logging.getLogger("chatbot.files")
 
 
 def save(user_id: int, filename: str, content: bytes) -> str:
@@ -30,8 +34,23 @@ def resolve(key: str) -> Path:
 
 
 def delete(key: str) -> None:
-    """Remove a stored file if it exists."""
+    """Remove a stored file if it exists. A failure is logged, but does not stop the caller."""
     try:
         resolve(key).unlink(missing_ok=True)
-    except Exception:
-        pass
+    except OSError as exc:
+        # Without the path, which contains the file name
+        log_event(
+            logger,
+            "warning",
+            "file_delete_failed",
+            "A stored file could not be deleted",
+            exception_type=type(exc).__name__,
+        )
+
+
+def delete_user_folder(user_id: int) -> None:
+    """Remove a user's upload folder when it is empty."""
+    try:
+        resolve(str(user_id)).rmdir()
+    except OSError:
+        pass  # it does not exist, or a file could not be deleted

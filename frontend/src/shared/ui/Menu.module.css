@@ -1,0 +1,28 @@
+.menu {
+  z-index: 30;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-height);
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  outline: none;
+  cursor: pointer;
+}
+
+/* Radix marks the item under the mouse or the arrow keys */
+.item[data-highlighted] {
+  background: var(--raised);
+}
+
+.danger {
+  color: var(--danger);
+}

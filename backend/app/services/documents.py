@@ -83,6 +83,16 @@ def upload_document(db: Session, user_id: int, filename: str | None, content: by
     return document
 
 
+def retry_document(db: Session, user_id: int, document_id: int) -> Document:
+    """Prepare a failed PDF for another try. The caller then schedules process_document."""
+    document = get_document(db, user_id, document_id)
+    if not document_repo.restart_failed(db, user_id, document_id):
+        raise InvalidInputError("Only a PDF that could not be read can be tried again.")
+    db.commit()
+    db.refresh(document)
+    return document
+
+
 def process_document(document_id: int) -> None:
     """Background job: ingest a stored document and record the outcome.
 
@@ -111,7 +121,7 @@ def _process_document(document_id: int) -> None:
         document.page_count = loaded.page_count
         if not chunks:
             document.status = "failed"
-            document.error_message = "This PDF seems to be a scan with no readable text."
+            document.error_message = "No readable text found"
             db.commit()
             log_event(
                 logger,

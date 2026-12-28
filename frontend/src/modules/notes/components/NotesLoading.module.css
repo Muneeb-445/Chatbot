@@ -1,0 +1,16 @@
+.list {
+  display: grid;
+  gap: 32px;
+  padding: 24px 16px;
+}
+
+.row {
+  display: grid;
+  gap: 10px;
+}
+
+.editor {
+  display: grid;
+  gap: 16px;
+  padding: 72px 32px;
+}

@@ -54,7 +54,4 @@ def register_request_middleware(application: FastAPI) -> None:
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["X-Request-ID"] = request_id
-        if request.url.path.startswith("/static/"):
-            # Revalidate so browsers never mix old and new JavaScript modules
-            response.headers["Cache-Control"] = "no-cache"
         return response

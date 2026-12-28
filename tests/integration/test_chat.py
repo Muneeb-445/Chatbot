@@ -1,7 +1,10 @@
 """Stage 2 tests: streaming chat endpoint and authentication guard."""
 
+import pytest
 from fastapi.testclient import TestClient
 
+from app.ai.llm.base import LLMChunk
+from app.ai.llm.mock import MockLLM
 from app.ai.prompts import build_system_prompt
 
 
@@ -113,3 +116,71 @@ def test_long_term_memory_and_secret_rejection(client: TestClient):
         body = "".join(res.iter_text())
     assert "black" in body
     assert "coffee" in body
+
+
+def _register(client: TestClient, email: str) -> dict[str, str]:
+    user = client.post("/api/auth/register", json={"email": email, "password": "Password1"})
+    return {"Authorization": f"Bearer {user.json()['access_token']}"}
+
+
+def test_retry_answers_the_saved_question_once(client: TestClient, monkeypatch):
+    headers, other = _register(client, "a@example.com"), _register(client, "b@example.com")
+    seen: list[list[str]] = []
+    answer = MockLLM.stream_chat
+
+    def fail(self, messages, tools=None):
+        yield LLMChunk(type="error", error_message="The daily limit is reached.")
+
+    def record(self, messages, tools=None):
+        seen.append([m["content"] for m in messages if m["role"] == "user"])
+        yield from answer(self, messages, tools)
+
+    def messages() -> list[tuple[str, str]]:
+        found = client.get("/api/conversations/1", headers=headers).json()["messages"]
+        return [(m["role"], m["content"]) for m in found]
+
+    monkeypatch.setattr(MockLLM, "stream_chat", fail)
+    first = client.post("/api/chat", json={"message": "Hello there"}, headers=headers)
+    assert "daily limit" in first.text
+    assert messages() == [("user", "Hello there")]
+
+    retry = {"conversation_id": 1, "retry": True}
+    assert "daily limit" in client.post("/api/chat", json=retry, headers=headers).text
+    assert messages() == [("user", "Hello there")]
+
+    monkeypatch.setattr(MockLLM, "stream_chat", record)
+    assert client.post("/api/chat", json=retry, headers=other).status_code == 404
+    assert "event: done" in client.post("/api/chat", json=retry, headers=headers).text
+    assert [role for role, _ in messages()] == ["user", "assistant"]
+    assert seen == [["Hello there"]]  # the model sees the question once too
+
+    refused = client.post("/api/chat", json=retry, headers=headers)
+    assert refused.status_code == 400
+    assert "already has an answer" in refused.json()["detail"]
+    assert len(messages()) == 2
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"message": "  "},
+        {"retry": True},
+        {"retry": True, "conversation_id": 1, "message": "Hello"},
+        {"message": "a" * 8001},
+    ],
+)
+def test_wrong_chat_requests_are_refused(client: TestClient, body):
+    headers = _register(client, "a@example.com")
+
+    assert client.post("/api/chat", json=body, headers=headers).status_code == 422
+    assert client.get("/api/conversations", headers=headers).json() == []
+
+
+def test_the_title_leaves_out_attached_files(client: TestClient):
+    headers = _register(client, "a@example.com")
+    message = 'Summarise this\n\nAttached PDF: "Policy.pdf"'
+
+    client.post("/api/chat", json={"message": message}, headers=headers)
+
+    assert client.get("/api/conversations", headers=headers).json()[0]["title"] == "Summarise this"

@@ -29,7 +29,7 @@ _COLOURS = {"WARNING": "\033[33m", "ERROR": "\033[31m", "CRITICAL": "\033[31m"}
 
 # Shown in the file only: the chat table says the same, or the request is routine
 _FILE_ONLY_EVENTS = {"agent_completed"}
-_ROUTINE_PATHS = ("/static/", "/api/health")
+_ROUTINE_PATHS = ("/assets/", "/api/health")
 
 
 def seconds(milliseconds: float | None) -> str:
@@ -184,6 +184,7 @@ _ROWS: dict[str, Callable[[Any], Row]] = {
     "llm_authentication_failed": _groq,
     "llm_fallback_failed": _groq,
     "llm_unexpected_error": _groq,
+    "llm_check_failed": _row("groq", "check", "failed", lambda r: r.reason),
     "agent_tool_completed": _tool,
     "agent_tool_failed": _tool,
     "chat_started": _row(
@@ -199,6 +200,7 @@ _ROWS: dict[str, Callable[[Any], Row]] = {
         "failed",
         lambda r: _join(f"document {r.document_id}", getattr(r, "reason", None)),
     ),
+    "file_delete_failed": _row("pdf", "delete file", "failed", lambda r: r.exception_type),
     "ocr_model_loading": _row("pdf", "load OCR model", "-"),
     "embedding_model_loading": _row("app", "load embedding model", "-", lambda r: r.model),
     "embedding_model_loaded": _row("app", "load embedding model", "ok"),

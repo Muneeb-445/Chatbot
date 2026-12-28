@@ -1,0 +1,10 @@
+.card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.card > * + * {
+  border-top: 1px solid var(--border);
+}

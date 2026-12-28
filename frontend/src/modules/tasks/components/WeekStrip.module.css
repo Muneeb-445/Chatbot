@@ -1,0 +1,51 @@
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.day {
+  display: grid;
+  justify-items: center;
+  padding: 8px 0 9px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.day:hover,
+.marked {
+  background: var(--raised);
+}
+
+.day[aria-pressed='true'] {
+  border-color: var(--border-strong);
+}
+
+.name {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.number {
+  margin-top: 4px;
+  font-size: var(--text-xl);
+  font-weight: 500;
+  line-height: 26px;
+}
+
+.dot,
+.noDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.dot {
+  background: var(--text-muted);
+}

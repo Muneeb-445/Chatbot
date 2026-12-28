@@ -1,0 +1,39 @@
+.nav {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .nav {
+    display: grid;
+    flex-shrink: 0;
+    grid-template-columns: repeat(5, 1fr);
+    /* Room for the line at the bottom of newer phones */
+    padding: 0 8px env(safe-area-inset-bottom);
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+  }
+}
+
+.link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: var(--phone-nav-height);
+  color: var(--text-muted);
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.link[aria-current='page'] {
+  color: var(--text);
+}
+
+.link[aria-current='page'] .icon {
+  color: var(--icon-active);
+}
+
+.link:focus-visible {
+  outline-offset: -4px;
+}

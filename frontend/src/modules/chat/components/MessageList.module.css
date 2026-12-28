@@ -1,0 +1,22 @@
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* The text stays in line with the message box, with and without a scrollbar */
+  scrollbar-gutter: stable both-edges;
+}
+
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 25px;
+  max-width: 784px;
+  margin: 0 auto;
+  padding: 32px;
+}
+
+@media (max-width: 767px) {
+  .messages {
+    padding: 20px 16px;
+  }
+}

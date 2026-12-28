@@ -1,0 +1,27 @@
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 16px;
+  margin-top: 16px;
+  scroll-margin-bottom: 32px;
+}
+
+.password {
+  flex: 1 1 280px;
+}
+
+/* In line with the input, below its label */
+.buttons {
+  display: flex;
+  gap: 8px;
+  padding-top: 28px;
+}
+
+@media (max-width: 767px) {
+  .buttons {
+    justify-content: flex-end;
+    width: 100%;
+    padding-top: 0;
+  }
+}

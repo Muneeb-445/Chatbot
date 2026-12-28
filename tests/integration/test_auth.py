@@ -2,8 +2,12 @@
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from fastapi.testclient import TestClient
+from helpers import make_simple_pdf
+
+from app.core.config import get_settings
 
 
 def test_register_and_login_flow(client: TestClient):
@@ -126,3 +130,40 @@ def test_simultaneous_guesses_do_not_exceed_the_limit(client: TestClient):
         codes = Counter(pool.map(guess, range(40)))
 
     assert codes == {401: 5, 429: 35}
+
+
+def test_delete_account_removes_only_its_own_files(client: TestClient, monkeypatch, caplog):
+    def register(email: str) -> dict[str, str]:
+        user = client.post("/api/auth/register", json={"email": email, "password": "Password1"})
+        headers = {"Authorization": f"Bearer {user.json()['access_token']}"}
+        for name in ("a.pdf", "b.pdf"):
+            pdf = make_simple_pdf("Our refund policy lasts 30 days.")
+            files = {"file": (name, pdf, "application/pdf")}
+            assert client.post("/api/documents", files=files, headers=headers).status_code == 201
+        return headers
+
+    def delete(headers: dict[str, str], password: str) -> int:
+        body = {"password": password}
+        return client.request("DELETE", "/api/auth/account", json=body, headers=headers).status_code
+
+    uploads = Path(get_settings().UPLOAD_DIR)
+    first, second = register("one@example.com"), register("two@example.com")
+    assert len(list(uploads.rglob("*.pdf"))) == 4
+
+    assert delete(first, "Wrong123") == 400
+    assert len(list(uploads.rglob("*.pdf"))) == 4
+
+    assert delete(first, "Password1") == 200
+    assert len(list(uploads.rglob("*.pdf"))) == 2
+    assert len(list(uploads.iterdir())) == 1  # the folder is gone too
+
+    # A file that is in use, as Windows reports it, does not stop the deletion
+    def locked(self, missing_ok=False):
+        raise PermissionError("private-name.pdf")
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    assert delete(second, "Password1") == 200
+    assert client.get("/api/auth/me", headers=second).status_code == 401
+    failures = [r for r in caplog.records if getattr(r, "event", "") == "file_delete_failed"]
+    assert [r.exception_type for r in failures] == ["PermissionError"] * 2
+    assert "private-name" not in caplog.text

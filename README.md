@@ -1,17 +1,17 @@
 # AI Personal Assistant with Document Intelligence
 
-A full-stack personal AI assistant built with **FastAPI**, **SQLAlchemy**, **PostgreSQL + pgvector**, **Redis**, **sentence-transformers**, **Groq API**, and a minimalist vanilla **HTML/CSS/JS** frontend.
+A full-stack personal AI assistant built with **FastAPI**, **SQLAlchemy**, **PostgreSQL + pgvector**, **Redis**, **sentence-transformers**, **Groq API**, and a **React + TypeScript** frontend.
 
 ## Core Features
 
-- **Authentication:** Email/password registration and sign-in with bcrypt password hashing, JWT authentication and token revocation, login rate limiting, and account deletion.
+- **Authentication:** Email/password registration and sign-in with bcrypt password hashing, JWT authentication and token revocation, login rate limiting, and account deletion, including the uploaded PDFs.
 - **Streaming Chat:** Server-Sent Events (SSE) responses with persistent conversation history, automatic titles, and bounded context with running summaries.
 - **Long-Term Memory:** Save, list, and delete personal facts and preferences, with filtering for sensitive values such as passwords and API keys.
 - **Notes & Semantic Search:** Create, edit, delete, and search notes by meaning, one by one or several at once in chat, using local `all-MiniLM-L6-v2` embeddings and pgvector.
 - **PDF Intelligence (RAG):** Upload PDFs (up to 20 MB), extract text, headings and tables with page numbers, read scanned pages with offline OCR, find passages by keywords and by meaning, and summarize documents with page citations.
 - **Tasks:** Create and manage tasks manually or through natural-language chat requests, including relative due dates such as `"tomorrow"`.
 - **Multi-Step Tool-Calling Agent:** The assistant can invoke tools and use their results in later steps, up to a maximum of eight steps per request.
-- **Destructive-Action Confirmation:** Chat-initiated task deletion asks for confirmation before deleting.
+- **Destructive-Action Confirmation:** Deleting tasks or notes from chat asks for confirmation first, and tasks created in chat can be undone.
 - **Offline Mock Mode:** `LLM_MODE=mock` runs without an LLM API key or external LLM calls; its pattern-based replies are intended for development and testing.
 - **Groq Integration:** Switch to real LLM responses by configuring Groq in `.env`.
 
@@ -61,7 +61,19 @@ docker compose up -d --wait
 
 Stop them with `docker compose stop`. **Never run `docker compose down -v`: it permanently deletes the database.**
 
-### 4. Run the application
+### 4. Build the web app
+
+Install [Node.js](https://nodejs.org/) 22.12 or newer. Then, from the project root:
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+Run `npm run build` again after every change in `frontend/`, and `npm install` when `package.json` has changed.
+
+### 5. Run the application
 
 ```bash
 cd backend
@@ -75,6 +87,20 @@ Open **http://localhost:8000** in your browser, create an account, and start cha
 cd backend
 python -m scripts.seed
 ```
+
+---
+
+## Working on the Web App
+
+Use two terminals, so that changes in `frontend/` show at once without a build:
+
+| Terminal | Commands |
+|---|---|
+| 1 | `cd backend`, then `uvicorn app.main:app --reload` |
+| 2 | `cd frontend`, then `npm run dev` |
+
+Open **http://localhost:5173**. All shared buttons, fields and dialogs are on http://localhost:5173/dev/ui.
+Check your changes with `npm run lint`, `npm test` and `npm run build`.
 
 ---
 
@@ -216,11 +242,13 @@ sent from the same computer can still set `X-Forwarded-For`.
 
 ## Troubleshooting
 
+- **"The web app is not built yet":** Run the commands from step 4 of the Quick Start.
+- **The browser shows an old version of the app:** Run `npm run build` in `frontend/`, then reload the page.
 - **Log shows `redis` with the result `failed`:** Redis is not running. Run `docker compose up -d --wait`.
 - **Connection refused on port 5434:** The database is not running. Start Docker Desktop, then run `docker compose up -d --wait`.
 - **`DATABASE_URL must be set`:** Add the PostgreSQL settings from the Quick Start to `.env`.
 
 - **Invalid API key:** If you see `"Groq API key is invalid"`, verify `GROQ_API_KEY` in `.env` has no extra spaces or quotes, and restart the server.
-- **Rate limit (HTTP 429):** Groq's free tier has per-minute token/request limits. The backend waits as long as Groq asks, up to a minute per call, and the chat shows the wait; if it still fails, wait a moment and click **Retry**. The log row of the failed call shows which limit was reached; a daily limit takes longer to free up.
+- **Rate limit (HTTP 429):** Groq's free tier has per-minute token/request limits. The backend waits as long as Groq asks, up to a minute per call, and the chat shows the wait; if it still fails, wait a moment and click **Try again**. The log row of the failed call shows which limit was reached; a daily limit takes longer to free up.
 - **Model not found:** If Groq returns a model error, check the active model IDs in the Groq Console and update `GROQ_MODEL` in `.env`.
 - **Model does not support tools:** Some smaller or preview models on Groq do not support OpenAI-style `tools` function calling. Choose a tool-capable model such as `openai/gpt-oss-20b`.

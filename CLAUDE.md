@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-AI personal assistant: streaming chat with a tool-calling agent, long-term memories, notes, tasks, and PDF question answering (RAG). FastAPI + SQLAlchemy + PostgreSQL (pgvector) backend, vanilla HTML/CSS/JS frontend. See `README.md` for setup and features.
+AI personal assistant: streaming chat with a tool-calling agent, long-term memories, notes, tasks, and PDF question answering (RAG). FastAPI + SQLAlchemy + PostgreSQL (pgvector) backend, React + TypeScript (Vite) frontend. See `README.md` for setup and features.
 
 ## Commands
 
@@ -11,10 +11,12 @@ docker compose up -d --wait                        # start PostgreSQL (5434) and
 pytest                                             # all tests (MockLLM, chatbot_test database, Redis database 15)
 python -m alembic upgrade head                     # apply migrations
 python -m alembic revision -m "describe change"    # new migration
-cd backend; uvicorn app.main:app --reload          # run the app on http://localhost:8000
+cd backend; uvicorn app.main:app --reload          # run the app on http://localhost:8000 (serves frontend/dist)
 cd backend; python -m scripts.eval                 # evaluation script
 cd backend; python -m scripts.eval_search          # PDF search quality (local questions in backend/data/)
 cd backend; python -m scripts.log_report --hours 24 # times, tokens and Groq errors from the log files
+cd frontend; npm run dev                           # frontend with live changes on http://localhost:5173 (needs the backend on 8000)
+cd frontend; npm run lint; npm run build; npm test # frontend checks; the build is what port 8000 shows
 cd backend; python -m scripts.seed                 # demo user with sample data
 ```
 
@@ -31,8 +33,9 @@ ChatBot/
 │   │   ├── api/                    # router / controller layer
 │   │   │   ├── deps.py             # get_db, get_current_user
 │   │   │   ├── errors.py           # maps app exceptions to HTTP status codes
+│   │   │   ├── frontend.py         # serves the built React app; its catch-all route must stay last
 │   │   │   ├── middleware.py       # request logging, security headers
-│   │   │   └── routers/            # auth, chat, conversations, documents, health, memories, notes, tasks
+│   │   │   └── routers/            # assistant, auth, chat, conversations, documents, health, memories, notes, tasks
 │   │   ├── schemas/                # Pydantic request/response shapes, per feature
 │   │   ├── services/               # business layer: rules, permissions, transactions
 │   │   ├── repositories/           # database access: queries only, per feature
@@ -60,10 +63,14 @@ ChatBot/
 ├── alembic/
 ├── docker/postgres/init/           # runs once, when the database volume is created
 ├── docker-compose.yml              # PostgreSQL + pgvector, Redis
-├── frontend/
-│   ├── index.html
-│   ├── css/styles.css
-│   └── js/                         # ES modules, no build step; main.js is the entry point
+├── frontend/                       # React app (Vite, TypeScript); history and decisions: docs/frontend-plan.md
+│   ├── dist/                       # build output, git-ignored, served by FastAPI
+│   ├── oxlint.config.ts            # import rules: app -> modules -> shared
+│   └── src/
+│       ├── app/                    # router, providers, layout
+│       ├── modules/                # one folder per feature; others import only its index.ts
+│       ├── shared/                 # ui, api client and generated types, hooks, lib, styles
+│       └── test/                   # test setup, fake API
 ├── tests/
 │   ├── conftest.py                 # isolated_db, db and client fixtures
 │   ├── helpers.py
@@ -100,7 +107,10 @@ AI tool ──┘       │
 - **LLM provider:** a `BaseLLM` subclass in `ai/llm/`, selected in `factory.py`.
 - **AI tool:** arguments, schema and handler in `ai/tools/`, registered in `registry.py`, with a label in `ai/agent.py`.
 - **Log event:** `log_event(...)` with a new event name, plus its row in `core/log_tables.py` (a test checks this).
-- **Frontend view:** a module in `frontend/js/` with an `init...()` function called from `main.js`; use `onViewOpen` to load its data.
+- **React page:** `modules/<name>/pages/`, exported with `lazy()` from the module's `index.ts`, with its address in `app/router.tsx`. Call the API only through `shared/api/client.ts`: it adds the token, turns failures into `ApiError`, and ends the session on 401. Tests open the whole app with `renderSignedIn()` from `test/renderApp.tsx`.
+- **React data:** days such as `due_date` are read with `shared/lib/dates.ts`, never `new Date(text)`, which can give the wrong day. Anything kept in the browser for a user goes through `shared/lib/userStorage.ts`, which is emptied at sign-out.
+- **React chat:** running answers live in `modules/chat/chatStore.ts`, above the pages, because the server saves an answer only when it is complete. `chatItems.ts` puts them between the saved messages. `{"conversation_id", "retry": true}` answers the last saved question again without saving it twice. Answers are untrusted text: `Markdown.tsx` runs no HTML and loads no pictures.
+- **React UI:** use `shared/ui/` components and the variables in `shared/styles/tokens.css`, never fixed colours. New shared components also go on `app/dev/DevUi.tsx` (http://localhost:5173/dev/ui, development only). The design is `docs/design/personal-assistant-redesign.pdf`.
 
 ## Data and safety
 
@@ -108,7 +118,7 @@ AI tool ──┘       │
 - Never run `docker compose down -v`; it deletes the database. Ports 5432 and 5433 belong to other projects.
 - Never commit `data/` or `.env`. Never read `X-Forwarded-For` in code; it can be faked.
 - Redis (`REDIS_URL`) holds only expiring rate limit counters. The app must keep working without it.
-- Chunks are removed by `ON DELETE CASCADE`; `services/documents.py` also deletes the document's file.
+- Chunks are removed by `ON DELETE CASCADE`; `services/documents.py` also deletes the document's file, and `services/auth.py` all files of a deleted account.
 - The embedding model ignores text past 256 tokens, so chunks are limited to 150 (`ingestion/chunker.py`). After changing ingestion or search, run `scripts.eval_search`, then `scripts.reprocess_documents` for stored PDFs (back up first).
 - PDF processing must stay light: one PDF at a time, `MAX_CPU_THREADS` (2), pdfplumber only on pages with a grid, OCR only on scanned pages (`MAX_OCR_PAGES`, 30). PDFium is not thread-safe; use it only inside `process_document`.
 - Document search is hybrid: `services/documents.py` takes keyword (BM25 in SQL) and vector results in turn, then `integrations/reranker.py` picks the best 8 of 40. The reranker takes 1.5-2 s per search, can be turned off (`RERANK_ENABLED`), and is off in tests. Search must keep working without it. The system prompt (`ai/prompts.py`) makes the chat search before answering about documents; without that rule it often answers from general knowledge. Tune it on the `old` questions of `scripts.eval_search` only; `new` is the final check.
@@ -121,7 +131,6 @@ AI tool ──┘       │
 
 - The chat can repeat document searches until Groq's token limit stops the answer; there is no limit per question.
 - PDFs are processed in FastAPI `BackgroundTasks`, so a crash leaves them stuck in `processing`. Planned fix: a worker that takes jobs from the `documents` table.
-- Deleting an account leaves the user's PDFs on disk.
 - `SECRET_KEY` falls back to a public default when it is not set.
 
 ## Deliberately left out

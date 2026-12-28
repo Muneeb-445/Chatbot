@@ -1,0 +1,34 @@
+.toasts {
+  position: fixed;
+  z-index: 40;
+  bottom: 24px;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.toast {
+  padding: 10px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.danger {
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
+@media (max-width: 767px) {
+  .toasts {
+    bottom: calc(var(--phone-nav-height) + 16px);
+  }
+}

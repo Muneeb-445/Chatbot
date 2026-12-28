@@ -1,0 +1,71 @@
+/* The values of the design. Components use these variables, never fixed colours.
+   light-dark(light, dark) follows color-scheme, so each colour is written once.
+   The theme is set on <html> only: a different one for a part of the page does not work
+   in the built app. */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#ffffff, #0a0a0a);
+  --panel: light-dark(#fafafa, #111111);
+  --raised: light-dark(#f4f4f5, #18181b);
+  --border: light-dark(#e5e7eb, #27272a);
+  --border-strong: light-dark(#d4d4d8, #3f3f46);
+
+  --text: light-dark(#18181b, #ededed);
+  --text-muted: light-dark(#52525b, #a1a1aa);
+  --text-faint: light-dark(#6b6b74, #8b8b94);
+
+  --accent: light-dark(#3f63b8, #4a6fc4);
+  --accent-hover: light-dark(#3657a6, #3f64ba);
+  --on-accent: #ffffff;
+  --icon-active: light-dark(#3f63b8, #8ca8e8);
+
+  --success: light-dark(#3b7355, #7fb596);
+  --warning: light-dark(#8a6116, #c9a66b);
+  --danger: light-dark(#a94444, #db8a8a);
+  --danger-border: color-mix(in srgb, var(--danger) 35%, var(--panel));
+
+  --overlay: rgb(0 0 0 / 0.55);
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+
+  --font: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  /* Full spaces look too wide in dates, sizes and page numbers */
+  --mono-spacing: -3px;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 24px;
+  --text-3xl: 28px;
+  --text-4xl: 32px;
+
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+
+  --control-height: 36px;
+  --control-height-lg: 44px;
+
+  --sidebar-width: 240px;
+  --header-height: 64px;
+  --phone-nav-height: 64px;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* Phone: controls are large enough for fingers. 768px is also used in the components */
+@media (max-width: 767px) {
+  :root {
+    --control-height: 44px;
+    --header-height: 56px;
+  }
+}

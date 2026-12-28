@@ -29,6 +29,23 @@ def get_for_processing(db: Session, document_id: int) -> Document | None:
     return db.query(Document).filter(Document.id == document_id).first()
 
 
+def restart_failed(db: Session, user_id: int, document_id: int) -> bool:
+    """Set a failed document back to processing. False when it is not failed (any more).
+
+    One statement, so of two requests at the same time only one gets True.
+    """
+    changed = (
+        db.query(Document)
+        .filter(
+            Document.id == document_id,
+            Document.user_id == user_id,
+            Document.status == "failed",
+        )
+        .update({"status": "processing", "error_message": ""}, synchronize_session=False)
+    )
+    return changed == 1
+
+
 def add(db: Session, user_id: int, *, filename: str, file_path: str, file_size: int) -> Document:
     document = Document(
         user_id=user_id,

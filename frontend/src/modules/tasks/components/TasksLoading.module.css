@@ -1,0 +1,16 @@
+.loading {
+  display: grid;
+  gap: 8px;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  gap: 10px;
+}

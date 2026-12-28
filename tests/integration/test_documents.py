@@ -1,12 +1,16 @@
 """Stage 5 tests: PDF upload, RAG citations, validation, and prompt-injection defense."""
 
 import io
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi.testclient import TestClient
 from helpers import make_scan, make_simple_pdf
 from pypdf import PdfReader, PdfWriter
 
 from app.ai.tools.document_tools import DOCUMENT_TOOL_SCHEMAS
+from app.core.exceptions import InvalidInputError
+from app.db import session as db_session
+from app.services import documents as document_service
 
 
 def test_document_tool_schemas_allow_null_document_id():
@@ -118,4 +122,49 @@ def test_password_protected_and_scanned_pdfs(client: TestClient, monkeypatch):
     assert status(out.getvalue()) == ("ready", "1 of 3 pages could not be read (scanned): 3")
 
     # Only scans, none readable
-    assert status(make_scan("x"))[0] == "failed"
+    assert status(make_scan("x")) == ("failed", "No readable text found")
+
+
+def test_retry_a_failed_pdf(client: TestClient, monkeypatch):
+    def register(email: str) -> dict[str, str]:
+        user = client.post("/api/auth/register", json={"email": email, "password": "Password1"})
+        return {"Authorization": f"Bearer {user.json()['access_token']}"}
+
+    owner, other = register("r1@example.com"), register("r2@example.com")
+    monkeypatch.setattr("app.integrations.ocr.read_text", lambda image: "")
+    doc_id = client.post(
+        "/api/documents",
+        files={"file": ("scan.pdf", make_scan("x"), "application/pdf")},
+        headers=owner,
+    ).json()["id"]
+    url = f"/api/documents/{doc_id}"
+
+    # Not for another user, who must not even learn that it exists
+    assert client.post(f"{url}/retry", headers=other).status_code == 404
+    assert client.get(url, headers=owner).json()["status"] == "failed"
+
+    # Two clicks at once start one job
+    def click(_: int) -> bool:
+        with db_session.SessionLocal() as db:
+            try:
+                document_service.retry_document(db, user_id, doc_id)
+                return True
+            except InvalidInputError:
+                return False
+
+    user_id = client.get("/api/auth/me", headers=owner).json()["id"]
+    with ThreadPoolExecutor(4) as pool:
+        assert sorted(pool.map(click, range(4))) == [False, False, False, True]
+    assert client.get(url, headers=owner).json()["error_message"] == ""
+
+    # The interrupted try above fails again, and then the text can be read
+    document_service.process_document(doc_id)
+    monkeypatch.setattr("app.integrations.ocr.read_text", lambda image: "Delivery in 5 days.")
+    answer = client.post(f"{url}/retry", headers=owner)
+    assert (answer.status_code, answer.json()["status"]) == (200, "processing")
+    document = client.get(url, headers=owner).json()
+    assert (document["status"], document["error_message"]) == ("ready", "")
+
+    refused = client.post(f"{url}/retry", headers=owner)
+    assert refused.status_code == 400
+    assert "could not be read" in refused.json()["detail"]

@@ -1,0 +1,74 @@
+.field {
+  display: grid;
+  /* Without 0, the input's own width could stretch the field */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+/* The box looks like the input, so an action can sit inside it */
+.box {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.box:has(.input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.box:has(.input[aria-invalid='true']) {
+  border-color: var(--danger);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  padding: 0 12px;
+  border: 0;
+  border-radius: inherit;
+  outline: none;
+  background: transparent;
+  font-size: var(--text-sm);
+}
+
+.input:disabled {
+  opacity: 0.55;
+}
+
+.error {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+@media (min-width: 768px) {
+  .input[type='search'] {
+    font-size: var(--text-md);
+  }
+}
+
+@media (max-width: 767px) {
+  .box {
+    min-height: 44px;
+  }
+
+  /* iPhones zoom into inputs with smaller text */
+  .input {
+    font-size: 16px;
+  }
+}
+
+.area {
+  padding: 9px 12px;
+  line-height: 1.5;
+  resize: vertical;
+}

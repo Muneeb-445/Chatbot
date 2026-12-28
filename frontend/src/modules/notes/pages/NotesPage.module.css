@@ -1,0 +1,57 @@
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.message {
+  width: 100%;
+  max-width: 464px;
+  margin: 0 auto;
+  padding: 128px 32px 32px;
+}
+
+.columns {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 320px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.list,
+.note {
+  min-height: 0;
+}
+
+.list {
+  border-right: 1px solid var(--border);
+}
+
+/* Not enough room for the sidebar, a wide list and the note */
+@media (max-width: 1023px) {
+  .columns {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+}
+
+/* Phones show the list or the note */
+@media (max-width: 767px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .list {
+    border-right: 0;
+  }
+
+  .page:not(.noteOpen) .note,
+  .noteOpen .list,
+  .noteOpen .header {
+    display: none;
+  }
+
+  .message {
+    padding: 64px 16px 16px;
+  }
+}

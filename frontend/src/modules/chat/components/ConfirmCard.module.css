@@ -1,0 +1,37 @@
+.card {
+  padding: 14px 8px 8px 16px;
+}
+
+.card > * + * {
+  border-top: 0;
+}
+
+.question {
+  font-weight: 600;
+}
+
+.titles {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.warning {
+  flex: 1;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.result {
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}

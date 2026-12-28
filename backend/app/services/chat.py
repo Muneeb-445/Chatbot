@@ -14,12 +14,12 @@ from app.ai.llm.base import BaseLLM
 from app.ai.llm.factory import get_llm
 from app.ai.prompts import build_system_prompt
 from app.ai.trace import ChatTrace, elapsed_ms
-from app.core.exceptions import ConfigurationError, RateLimitedError
+from app.core.exceptions import ConfigurationError, InvalidInputError, RateLimitedError
 from app.core.logging_config import clear_log_context, log_event, set_log_context
 from app.core.rate_limit import chat_rate_limiter
 from app.db import session as db_session
 from app.db.base import utcnow
-from app.db.models import Message
+from app.db.models import Conversation, Message
 from app.repositories import conversations as conversation_repo
 from app.repositories import memories as memory_repo
 from app.services.conversations import get_conversation
@@ -43,8 +43,8 @@ class ChatTurn:
 
 
 def _make_title(first_message: str) -> str:
-    """Auto-generate a short conversation title from the first user message."""
-    cleaned = " ".join(first_message.strip().split())
+    """Auto-generate a short conversation title from the first paragraph of the first message."""
+    cleaned = " ".join(first_message.strip().split("\n\n")[0].split())
     if len(cleaned) <= 48:
         return cleaned or "New conversation"
     return cleaned[:48].rsplit(" ", 1)[0] + "..."
@@ -67,14 +67,7 @@ def start_turn(
 ) -> ChatTurn:
     """Save the user's message and prepare the LLM context for the reply."""
     started = time.perf_counter()
-    if not chat_rate_limiter.allow(user_id):
-        raise RateLimitedError(
-            "You are sending messages too quickly. Please wait a moment and try again."
-        )
-    try:
-        llm = get_llm()
-    except RuntimeError as exc:
-        raise ConfigurationError(str(exc)) from exc
+    llm = _get_llm_for(user_id)
 
     if conversation_id is not None:
         conversation = get_conversation(db, user_id, conversation_id)
@@ -86,7 +79,34 @@ def start_turn(
     conversation_repo.add_message(db, user_id, conversation.id, "user", message)
     conversation.updated_at = utcnow()
     db.commit()
+    return _prepare_turn(db, user_id, conversation, llm, started)
 
+
+def start_retry(db: Session, user_id: int, conversation_id: int) -> ChatTurn:
+    """Prepare another reply to the last question, which is already saved."""
+    started = time.perf_counter()
+    conversation = get_conversation(db, user_id, conversation_id)
+    messages = conversation_repo.list_messages(db, user_id, conversation_id)
+    if not messages or messages[-1].role != "user":
+        raise InvalidInputError("This question already has an answer.")
+    return _prepare_turn(db, user_id, conversation, _get_llm_for(user_id), started)
+
+
+def _get_llm_for(user_id: int) -> BaseLLM:
+    if not chat_rate_limiter.allow(user_id):
+        raise RateLimitedError(
+            "You are sending messages too quickly. Please wait a moment and try again."
+        )
+    try:
+        return get_llm()
+    except RuntimeError as exc:
+        raise ConfigurationError(str(exc)) from exc
+
+
+def _prepare_turn(
+    db: Session, user_id: int, conversation: Conversation, llm: BaseLLM, started: float
+) -> ChatTurn:
+    """Build the LLM context. The last saved message is the question."""
     # Keep the context bounded: a digest of older messages plus the recent window
     recent = conversation_repo.list_messages(db, user_id, conversation.id)
     if len(recent) > RECENT_MESSAGE_LIMIT:
@@ -115,7 +135,7 @@ def start_turn(
         "Chat request started",
         user_id=user_id,
         conversation_id=turn.conversation_id,
-        message_chars=len(message),
+        message_chars=len(recent[-1].content),
     )
     return turn
 

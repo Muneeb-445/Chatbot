@@ -23,6 +23,8 @@ MAX_ATTEMPTS = 5
 MAX_QUICK_ATTEMPTS = 3  # for errors where waiting longer does not help
 MAX_WAIT_SECONDS = 60.0  # in total for one call
 
+CHECK_TIMEOUT_SECONDS = 5.0  # the settings page waits for this
+
 
 def _reason(exc: Exception) -> str:
     """Return Groq's error message without account details or advertising.
@@ -84,6 +86,29 @@ class GroqLLM(BaseLLM):
         # The library's own retries are off: they would hide refusals and waits from the logs
         self.client = Groq(api_key=settings.GROQ_API_KEY.strip(), max_retries=0)
         self.model = settings.GROQ_MODEL
+
+    def is_available(self) -> bool:
+        """Ask for the model list, which shows if the key and the model name are right."""
+        try:
+            models = self.client.models.list(timeout=CHECK_TIMEOUT_SECONDS)
+        except RateLimitError:
+            return True  # Groq answers, it is only busy
+        except Exception as exc:
+            reason = _reason(exc)
+        else:
+            if any(model.id == self.model for model in models.data):
+                return True
+            reason = "model not found"
+        log_event(
+            logger,
+            "warning",
+            "llm_check_failed",
+            "LLM provider is not available",
+            provider="groq",
+            model=self.model,
+            reason=reason,
+        )
+        return False
 
     def _log_call(
         self, level: str, event: str, message: str, attempt: int, started: float, **fields: Any

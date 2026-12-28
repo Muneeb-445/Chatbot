@@ -1,0 +1,78 @@
+.preview {
+  display: grid;
+  gap: 13px;
+  max-width: 520px;
+}
+
+.question {
+  justify-self: end;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px 16px 4px;
+  background: var(--raised);
+}
+
+.reply {
+  display: flex;
+  gap: 12px;
+}
+
+.card {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px 16px 16px;
+  background: var(--bg);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 16px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--border-strong);
+}
+
+.summary {
+  flex: 1;
+  font-weight: 500;
+}
+
+.pages {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  word-spacing: var(--mono-spacing);
+  font-size: var(--text-xs);
+}
+
+.box {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--text-faint);
+  border-radius: 5px;
+}
+
+.done {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.done .box {
+  border-color: var(--text-muted);
+  background: var(--text-muted);
+  color: var(--bg);
+}
+
+/* No room for the page numbers next to the text */
+@media (max-width: 899px) {
+  .pages {
+    display: none;
+  }
+}

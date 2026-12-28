@@ -1,0 +1,41 @@
+.layout {
+  display: flex;
+  height: 100dvh;
+}
+
+/* Pages scroll inside, so the header and navigation stay in place */
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.page:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Appears with the first Tab */
+.skip {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 20;
+  padding: 10px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-weight: 500;
+}
+
+.skip:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .layout {
+    flex-direction: column;
+  }
+}

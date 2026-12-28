@@ -1,0 +1,38 @@
+.files {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0 8px;
+  list-style: none;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding-left: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-size: var(--text-sm);
+}
+
+.icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The reason of a failure may need a second line */
+.status {
+  flex-shrink: 2;
+  min-width: 70px;
+}

@@ -1,0 +1,11 @@
+.page {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 60dvh;
+  padding: 16px;
+}
+
+.button {
+  margin-top: 16px;
+}

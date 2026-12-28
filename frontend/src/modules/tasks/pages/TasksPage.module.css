@@ -1,0 +1,65 @@
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* The page does not move sideways when a scrollbar appears */
+  scrollbar-gutter: stable both-edges;
+}
+
+.content {
+  display: grid;
+  gap: 24px;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 31px 32px 48px;
+}
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.top > :last-child {
+  flex-shrink: 0;
+}
+
+.top > :first-child {
+  flex-shrink: 1;
+}
+
+.today {
+  font-size: var(--text-3xl);
+  letter-spacing: -0.03em;
+}
+
+.summary {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.empty {
+  display: grid;
+  justify-items: center;
+  padding-top: 94px;
+}
+
+.nothing {
+  color: var(--text-muted);
+}
+
+@media (max-width: 767px) {
+  .content {
+    padding: 19px 16px 32px;
+  }
+
+  .top {
+    flex-direction: column;
+  }
+
+  .empty {
+    padding-top: 48px;
+  }
+}

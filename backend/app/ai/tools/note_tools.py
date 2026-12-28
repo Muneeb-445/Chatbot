@@ -286,5 +286,6 @@ def run_delete_notes(db: Session, user_id: int, args: DeleteNotesArgs) -> dict:
         "needs_confirmation": True,
         "action": "delete_notes",
         "target_ids": [note.id for note in notes],
+        "titles": [note.title for note in notes[:MAX_TITLES_IN_QUESTION]],
         "message": f"Confirm deleting {count}: {titles}?",
     }

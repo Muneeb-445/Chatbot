@@ -14,6 +14,8 @@ from app.core.security import (
     verify_password,
 )
 from app.db.models import User
+from app.integrations import file_storage
+from app.repositories import documents as document_repo
 from app.repositories import users as user_repo
 
 
@@ -73,8 +75,14 @@ def logout(db: Session, token: str) -> None:
 
 
 def delete_account(db: Session, user: User, password: str) -> None:
-    """Delete the user and their data after confirming the password."""
+    """Delete the user, their data and their PDF files after confirming the password."""
     if not verify_password(password, user.hashed_password):
         raise InvalidInputError("Password is incorrect. Account was not deleted.")
+    user_id = user.id
+    file_keys = [document.file_path for document in document_repo.list_for_user(db, user_id)]
     user_repo.delete(db, user)
     db.commit()
+    # Only now: if the database had failed, the account would be left without its files
+    for key in file_keys:
+        file_storage.delete(key)
+    file_storage.delete_user_folder(user_id)

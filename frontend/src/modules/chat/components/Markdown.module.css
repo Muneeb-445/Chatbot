@@ -1,0 +1,124 @@
+.markdown {
+  font-size: 15px;
+  line-height: 25px;
+  overflow-wrap: anywhere;
+}
+
+.markdown > * {
+  margin: 0;
+}
+
+.markdown > * + * {
+  margin-top: 12px;
+}
+
+.markdown :is(h3, h4, h5, h6) {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.markdown :is(h4, h5, h6) {
+  font-size: 15px;
+}
+
+.markdown > * + :is(h3, h4, h5, h6) {
+  margin-top: 22px;
+}
+
+.markdown :is(ul, ol) {
+  margin-bottom: 0;
+  padding-left: 22px;
+}
+
+.markdown li + li,
+.markdown li > :is(ul, ol) {
+  margin-top: 4px;
+}
+
+.markdown li > p {
+  margin: 0;
+}
+
+.markdown li > p + * {
+  margin-top: 8px;
+}
+
+.markdown li::marker {
+  color: var(--text-faint);
+}
+
+.markdown a {
+  color: var(--icon-active);
+  text-underline-offset: 3px;
+}
+
+.markdown blockquote {
+  padding-left: 14px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
+.markdown blockquote > p {
+  margin: 0;
+}
+
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.markdown code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--raised);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+/* Code and tables scroll inside, so they never make the page wider */
+.markdown pre {
+  max-width: 100%;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  line-height: 1.6;
+  overflow-wrap: normal;
+}
+
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+
+.table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+.table :is(th, td) {
+  min-width: 96px;
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.table th {
+  background: var(--panel);
+  font-weight: 500;
+}
+
+.table tbody tr {
+  border-top: 1px solid var(--border);
+}

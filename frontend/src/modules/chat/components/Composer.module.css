@@ -1,0 +1,64 @@
+.composer {
+  width: calc(100% - 32px);
+  max-width: 752px;
+  margin: 0 auto 16px;
+  padding: 0 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.composer:has(.input:focus-visible) {
+  border-color: var(--border-strong);
+}
+
+.input {
+  display: block;
+  width: 100%;
+  min-height: 73px;
+  max-height: min(240px, 35dvh);
+  padding: 15px 8px 8px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.input::placeholder {
+  color: var(--text-faint);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* Everything else stays on the right */
+.attach {
+  margin-right: auto;
+}
+
+.hint {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.tooLong {
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 767px) {
+  /* iPhones zoom into inputs with smaller text */
+  .input {
+    font-size: 16px;
+  }
+
+  .hint {
+    display: none;
+  }
+}

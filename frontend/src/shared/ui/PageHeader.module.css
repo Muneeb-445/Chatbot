@@ -1,0 +1,29 @@
+.header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: var(--header-height);
+  padding: 0 32px;
+  border-bottom: 1px solid var(--border);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .header {
+    padding: 0 8px 0 16px;
+  }
+
+  .title {
+    font-size: var(--text-lg);
+  }
+}

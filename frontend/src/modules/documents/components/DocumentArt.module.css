@@ -1,0 +1,31 @@
+.art {
+  display: flex;
+  justify-content: center;
+  height: 176px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  background: var(--raised);
+}
+
+.art svg {
+  flex-shrink: 0;
+}
+
+.page {
+  fill: var(--bg);
+  stroke: var(--border-strong);
+}
+
+.title {
+  fill: var(--text-faint);
+}
+
+.line {
+  fill: var(--border-strong);
+}
+
+@media (max-width: 767px) {
+  .art {
+    height: 120px;
+  }
+}

@@ -1,0 +1,41 @@
+.checkbox {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  appearance: none;
+  border: 1.5px solid var(--text-faint);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* A larger area to click, without changing the look */
+.checkbox::before {
+  content: '';
+  position: absolute;
+  inset: -13px;
+}
+
+.checkbox:checked {
+  border-color: var(--text-muted);
+  background: var(--text-muted);
+}
+
+.checkbox:checked::after {
+  content: '';
+  width: 5px;
+  height: 9px;
+  margin-top: -2px;
+  border: solid var(--bg);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+.checkbox:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

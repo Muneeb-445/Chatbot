@@ -1,0 +1,21 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  max-width: 400px;
+}
+
+.center {
+  align-items: center;
+  text-align: center;
+}
+
+.title {
+  margin-top: 20px;
+  font-size: var(--text-2xl);
+}
+
+.text {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 15px;
+}
