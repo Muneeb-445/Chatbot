@@ -111,7 +111,7 @@ def _step_name(step: dict[str, Any]) -> str:
         return f"Tool: {step['name']}"
     if step["kind"] == "wait":
         return f"Waiting: {step['name']}"
-    action = {"answer": "write the answer", "failed": "call"}.get(step["result"], "choose a tool")
+    action = {"answer": "write the answer", "cut off": "write", "failed": "call"}.get(step["result"], "choose a tool")
     return f"{step['name'].capitalize()}: {action}"
 
 
@@ -185,6 +185,12 @@ _ROWS: dict[str, Callable[[Any], Row]] = {
     "llm_authentication_failed": _ai_service,
     "llm_fallback_failed": _ai_service,
     "llm_unexpected_error": _ai_service,
+    "llm_cut_off": lambda r: (
+        r.provider,
+        "answer",
+        "cut off",
+        _join(r.model.split("/")[-1], r.reason),
+    ),
     "llm_check_failed": lambda r: (r.provider, "check", "failed", _join(r.model, r.reason)),
     "agent_tool_completed": _tool,
     "agent_tool_failed": _tool,

@@ -10,6 +10,7 @@ from typing import Any, Iterator
 
 from openai import (
     APIConnectionError,
+    APIError,
     APIStatusError,
     APITimeoutError,
     AuthenticationError,
@@ -173,11 +174,13 @@ class OpenAICompatibleLLM(BaseLLM):
                 # Accumulate partial tool_call deltas by index until stream completes
                 tool_acc: dict[int, dict[str, Any]] = {}
                 usage: TokenUsage | None = None
+                end_reason: str | None = None
 
                 for event in stream:
                     usage = _usage(event.usage) or usage
                     if not event.choices:
                         continue
+                    end_reason = event.choices[0].finish_reason or end_reason
                     delta = event.choices[0].delta
 
                     if getattr(delta, "content", None):
@@ -218,6 +221,20 @@ class OpenAICompatibleLLM(BaseLLM):
                     for i in sorted(tool_acc.keys())
                 ]
                 self._log_completed(attempt, started, usage, len(completed), streaming=True)
+                # A complete answer always ends with a reason. Gemini sometimes just stops sending
+                if end_reason in (None, "length"):
+                    self._log_call(
+                        "warning",
+                        "llm_cut_off",
+                        "LLM provider answer was cut off",
+                        attempt,
+                        started,
+                        reason="length limit" if end_reason else "no end signal",
+                        error_kind="cut off",
+                    )
+                    # Its tool calls may be incomplete, so they are not passed on
+                    yield LLMChunk(type="cut_off", usage=usage, tool_call_started=bool(completed))
+                    return
                 if completed:
                     yield LLMChunk(type="tool_calls", tool_calls=completed, usage=usage)
                 else:
@@ -388,6 +405,34 @@ class OpenAICompatibleLLM(BaseLLM):
                     error_message=(
                         f"The AI service {'is overloaded' if exc.status_code == 503 else 'returned an error'}. "
                         "Please try again or choose another model."
+                    ),
+                )
+                return
+            except APIError as exc:
+                # Sent in the middle of the stream, for example when the model wrote a tool call
+                # that Groq cannot read. The next try is usually right, so there is no wait
+                reason = self._reason(exc)
+                retry = attempt < MAX_QUICK_ATTEMPTS - 1 and not answer_started
+                self._log_call(
+                    "warning",
+                    "llm_api_error",
+                    "LLM provider stopped with an error",
+                    attempt,
+                    started,
+                    reason=reason,
+                    error_kind="while answering",
+                    retry_in_ms=0 if retry else None,
+                )
+                if retry:
+                    continue
+                if answer_started:
+                    in_tool_call = "tool" in reason.lower()
+                    yield LLMChunk(type="cut_off", tool_call_started=in_tool_call)
+                    return
+                yield LLMChunk(
+                    type="error",
+                    error_message=(
+                        "The AI service returned an error. Please try again or choose another model."
                     ),
                 )
                 return

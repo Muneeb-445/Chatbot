@@ -225,6 +225,9 @@ export class ChatStore {
         } else if (event === 'token') {
           text += data.text
           timer ??= setTimeout(draw, DRAW_EVERY_MS)
+        } else if (event === 'text_replaced') {
+          text = data.text
+          timer ??= setTimeout(draw, DRAW_EVERY_MS)
         } else if (event === 'task_created') {
           // The task card compares with this list, to see which tasks are gone
           const now = new Date().toISOString()

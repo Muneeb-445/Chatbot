@@ -211,6 +211,21 @@ test('a new chat: steps, text, address, title and list', async () => {
   expect(messages()).toHaveLength(2)
 })
 
+test('the last line of a cut-off answer is replaced', async () => {
+  open('/chat')
+  const answer = await ask('Explain')
+  answer.send('token', { text: 'Intro\n\nDefin' })
+  expect(await screen.findByText('Defin')).toBeInTheDocument()
+
+  answer.send('step', { label: 'Completing the answer', step: 1 })
+  expect(await screen.findByText('Completing the answer')).toBeInTheDocument()
+  answer.send('text_replaced', { text: 'Intro\n\n' })
+  answer.send('token', { text: 'Defining routes' })
+
+  expect(await screen.findByText('Defining routes')).toBeInTheDocument()
+  expect(screen.queryByText('Defin')).not.toBeInTheDocument()
+})
+
 test('an answer goes on while another page is open', async () => {
   open('/chat')
   const answer = await ask('Long question')

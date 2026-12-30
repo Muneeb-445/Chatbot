@@ -52,7 +52,7 @@ class TokenUsage:
 class LLMChunk:
     """Normalized streaming event yielded by any LLM provider."""
 
-    type: str  # "text" | "tool_calls" | "waiting" | "error" | "done"
+    type: str  # "text" | "tool_calls" | "waiting" | "error" | "cut_off" | "done"
     text: str = ""
     tool_calls: list[ToolCallDelta] = field(default_factory=list)
     error_message: str = ""
@@ -60,6 +60,7 @@ class LLMChunk:
     used_up: bool = False  # for "error": the daily limit of the model is reached
     free_in_seconds: float | None = None  # with used_up, when the provider says it
     wait_reason: str = ""  # "limit" | "connection"
+    tool_call_started: bool = False  # for "cut_off": the model was asking for a tool
     usage: TokenUsage | None = None  # on the last chunk, when the provider reports it
 
 

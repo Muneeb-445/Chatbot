@@ -289,3 +289,12 @@ def test_a_file_that_cannot_be_written_warns_once(tmp_path, restore_logging, cap
         log_event(logging.getLogger("chatbot.test_file"), "info", "event", "message")
 
     assert capsys.readouterr().err.count("cannot write the log file") == 1
+
+
+def test_a_cut_off_answer_says_so(terminal):
+    lines = terminal(
+        "llm_cut_off", level="warning", provider="gemini", model="gemini-3.5-flash-lite", duration_ms=1, reason="no end signal"
+    )
+
+    assert "cut off" in lines[2]
+    assert "gemini-3.5-flash-lite, no end signal" in lines[2]

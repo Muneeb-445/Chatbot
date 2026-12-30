@@ -264,6 +264,7 @@ sent from the same computer can still set `X-Forwarded-For`.
 - **`DATABASE_URL must be set`:** Add the PostgreSQL settings from the Quick Start to `.env`.
 
 - **A model is used up for today:** The chat offers another model with one click. Groq gives its daily tokens back bit by bit; Gemini starts again at midnight Pacific time.
+- **"This answer was cut off":** The AI service stopped in the middle of an answer twice. The app asks for the rest once by itself; write "continue" to get more. The log report counts these as `cut off`.
 - **Invalid API key:** If you see `"Groq API key is invalid"` or `"Gemini API key is invalid"`, verify the key in `.env` has no extra spaces or quotes, and restart the server.
 - **Rate limit (HTTP 429):** The free plans have per-minute token/request limits. The backend waits as long as the service asks, up to a minute per call, and the chat shows the wait; if it still fails, wait a moment and click **Try again**. The log row of the failed call shows which limit was reached; a daily limit takes longer to free up.
 - **Model not found:** If Groq returns a model error, check the active model IDs in the Groq Console and update them in `backend/app/ai/llm/models.py`.

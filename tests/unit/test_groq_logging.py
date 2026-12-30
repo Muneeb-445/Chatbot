@@ -16,13 +16,14 @@ REQUEST = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions
 SECRET_TEXT = "my private question"
 
 
-def _chunk(content=None, tool=None, usage=None):
+def _chunk(content=None, tool=None, usage=None, end="stop"):
     calls = tool and [
         SimpleNamespace(index=0, id="c1", function=SimpleNamespace(name=tool, arguments="{}"))
     ]
     delta = SimpleNamespace(content=content, tool_calls=calls)
     # The tokens come in a last chunk without text
-    return SimpleNamespace(choices=[] if usage else [SimpleNamespace(delta=delta)], usage=usage)
+    choice = SimpleNamespace(delta=delta, finish_reason=end)
+    return SimpleNamespace(choices=[] if usage else [choice], usage=usage)
 
 
 USAGE = SimpleNamespace(prompt_tokens=1492, completion_tokens=55)
@@ -216,15 +217,34 @@ def test_the_non_streaming_retry_is_logged(ask):
     assert chunks[-1].usage.output_tokens == 55
 
 
-def test_an_error_in_the_middle_of_the_stream_shows_its_reason(ask):
-    def stream():
-        yield _chunk("Hi")
-        raise APIError("Tool call failed", request=REQUEST, body={"message": "Tool call failed"})
+def _broken_tool_call(*before):
+    message = "Failed to parse tool call arguments as JSON"
+    body = {"message": message, "failed_generation": SECRET_TEXT}
+    yield from before
+    raise APIError(message, request=REQUEST, body=body)
 
-    chunks, records = ask(stream())
 
-    assert chunks[-1].type == "error"
-    assert (records[-1].event, records[-1].reason) == ("llm_unexpected_error", "Tool call failed")
+def test_a_broken_tool_call_is_asked_for_again(ask):
+    chunks, records = ask(_broken_tool_call(), [_chunk(tool="list_tasks")])
+
+    assert [chunk.type for chunk in chunks] == ["tool_calls"]
+    assert [record.event for record in records] == ["llm_api_error", "llm_completed"]
+    assert records[0].reason == "Failed to parse tool call arguments as JSON"
+
+
+def test_a_tool_call_that_stays_broken_ends_with_an_error(ask):
+    chunks, records = ask(*[_broken_tool_call() for _ in range(3)])
+
+    assert [chunk.type for chunk in chunks] == ["error"]
+    assert "choose another model" in chunks[0].error_message
+    assert len(records) == 3
+
+
+def test_a_broken_tool_call_after_text_is_a_cut_off_answer(ask):
+    chunks, _ = ask(_broken_tool_call(_chunk("Hi")))
+
+    assert [chunk.type for chunk in chunks] == ["text", "cut_off"]
+    assert chunks[-1].tool_call_started
 
 
 @pytest.mark.parametrize(

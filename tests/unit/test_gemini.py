@@ -19,10 +19,10 @@ SECRET_TEXT = "my private question"
 SIGNATURE = {"google": {"thought_signature": "EqQBCqEB"}}
 
 
-def _chunk(content=None, calls=(), tokens=(9, 2)):
+def _chunk(content=None, calls=(), tokens=(9, 2), end="stop"):
     delta = SimpleNamespace(content=content, tool_calls=list(calls))
     usage = SimpleNamespace(prompt_tokens=tokens[0], completion_tokens=tokens[1])
-    return SimpleNamespace(choices=[SimpleNamespace(delta=delta)], usage=usage)
+    return SimpleNamespace(choices=[SimpleNamespace(delta=delta, finish_reason=end)], usage=usage)
 
 
 def _call(call_id, name, arguments="{}", **extra):
@@ -219,3 +219,20 @@ def test_the_model_list_with_long_names(gemini):
 @pytest.mark.parametrize("key", ["AIzaSyMadeUp_1-2", "AQ.MadeUp_1-2"])
 def test_google_keys_never_reach_the_logs(key):
     assert key not in redact(f"failed with {key}")
+
+
+@pytest.mark.parametrize(("end", "reason"), [(None, "no end signal"), ("length", "length limit")])
+def test_a_cut_off_answer_is_noticed(ask, end, reason):
+    chunks, records = ask([_chunk("Half an", end=end)])
+
+    assert [chunk.type for chunk in chunks] == ["text", "cut_off"]
+    assert (chunks[-1].usage.output_tokens, chunks[-1].tool_call_started) == (2, False)
+    assert [record.event for record in records] == ["llm_completed", "llm_cut_off"]
+    assert records[1].reason == reason
+
+
+def test_a_cut_off_tool_call_is_not_passed_on(ask):
+    chunks, _ = ask([_chunk(calls=[_call("a", "create_task", '{"title":')], end=None)])
+
+    assert [chunk.type for chunk in chunks] == ["cut_off"]
+    assert chunks[0].tool_call_started

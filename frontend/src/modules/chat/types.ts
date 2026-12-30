@@ -74,6 +74,8 @@ export type ChatEvent =
   | { event: 'status'; data: { state: string; step: number } }
   | { event: 'step'; data: { label: string } }
   | { event: 'token'; data: { text: string } }
+  /** All the text until now: the last line of a cut-off answer is written again. */
+  | { event: 'text_replaced'; data: { text: string } }
   | { event: 'task_created'; data: { task: CreatedTask } }
   | { event: 'confirmation'; data: Confirmation }
   | {

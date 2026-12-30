@@ -23,6 +23,7 @@ AI_FAILURES = {
     "llm_rate_limited",
     "llm_api_error",
     "llm_connection_failed",
+    "llm_cut_off",
     "llm_authentication_failed",
     "llm_fallback_failed",
     "llm_unexpected_error",

@@ -24,7 +24,7 @@ def live(client, monkeypatch):
         def create(**request):
             asked.append({**settings, **request})
             delta = SimpleNamespace(content="Hello", tool_calls=None)
-            return [SimpleNamespace(choices=[SimpleNamespace(delta=delta)], usage=None)]
+            return [SimpleNamespace(choices=[SimpleNamespace(delta=delta, finish_reason="stop")], usage=None)]
 
         return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
 

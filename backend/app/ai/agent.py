@@ -52,10 +52,29 @@ _READING_TOOLS = {
 }
 
 
+_CONTINUE = (
+    "Your answer was cut off before it was complete. Write the rest of it. Begin with its last, "
+    "unfinished line, which is:\n{line}\nWrite this line again exactly, complete it, and go on from "
+    "there. Do not repeat anything before it and do not mention the interruption."
+)
+_CUT_OFF_NOTE = "This answer was cut off. Ask me to continue if you need the rest."
+
+
 def _wait_label(chunk: LLMChunk) -> str:
     if chunk.wait_reason == "limit":
         return f"Waiting {chunk.wait_seconds:.0f} s for the AI service's usage limit"
     return "Trying to reach the AI service again"
+
+
+def _last_line(text: str) -> str:
+    """Return the last line that is not empty, with everything after it."""
+    return text[text.rstrip().rfind("\n") + 1 :]
+
+
+def _with_cut_off_note(text: str) -> str:
+    """Add the note below the text, and outside a code block that was never closed."""
+    end = "\n```" if text.count("```") % 2 else ""
+    return f"{text.rstrip()}{end}\n\n*{_CUT_OFF_NOTE}*"
 
 
 def _count_results(result: dict[str, Any]) -> int | None:
@@ -92,6 +111,8 @@ def run_agent_stream(
     pending_confirmations: list[dict[str, Any]] = []
     completed_actions: list[str] = []
     failed_actions: list[str] = []
+    continued = False  # a cut-off answer is continued only once per question
+    unfinished_line = ""  # replaced when the model writes it again
     setattr(llm, "_conversation_id", conversation_id)
 
     for step in range(1, MAX_AGENT_STEPS + 1):
@@ -102,10 +123,16 @@ def run_agent_stream(
         requested_tool_calls = None
         usage = None
         waited_ms = 0.0
+        cut_off = None
 
         for chunk in llm.stream_chat(working_messages, tools=tools if tools else None):
             usage = chunk.usage or usage
             if chunk.type == "text":
+                if unfinished_line:
+                    kept = "".join(final_text_parts).removesuffix(unfinished_line)
+                    final_text_parts[:] = [kept]
+                    unfinished_line = ""
+                    yield ("text_replaced", {"text": kept})
                 step_text_parts.append(chunk.text)
                 final_text_parts.append(chunk.text)
                 yield ("token", {"text": chunk.text})
@@ -115,6 +142,10 @@ def run_agent_stream(
                 trace.add_wait(step, chunk.wait_reason, chunk.wait_seconds * 1000)
                 waited_ms += chunk.wait_seconds * 1000
                 yield ("step", {"label": _wait_label(chunk), "tool": None, "step": step})
+            elif chunk.type == "cut_off" or (
+                chunk.type == "error" and continued and final_text_parts
+            ):
+                cut_off = chunk  # also when the rest of an answer fails: keep what is there
             elif chunk.type == "error":
                 trace.add_model_call(step, llm.provider, step_started, usage, "failed", waited_ms)
                 trace.status = "failed"
@@ -139,6 +170,40 @@ def run_agent_stream(
                 return
             elif chunk.type == "done":
                 pass
+
+        if unfinished_line and not cut_off and not requested_tool_calls:
+            cut_off = LLMChunk(type="cut_off")  # the model had nothing to add
+        if cut_off:
+            trace.add_model_call(step, llm.provider, step_started, usage, "cut off", waited_ms)
+            if not continued and step < MAX_AGENT_STEPS:
+                continued = True
+                step_text = "".join(step_text_parts)
+                if step_text.strip():
+                    unfinished_line = _last_line(step_text)
+                    request = _CONTINUE.format(line=unfinished_line.strip())
+                    working_messages.append({"role": "assistant", "content": step_text})
+                    working_messages.append({"role": "user", "content": request})
+                    # Only text is missing, so nothing that was already done can be done twice
+                    changed = not _READING_TOOLS.issuperset(completed_actions)
+                    if changed and not cut_off.tool_call_started:
+                        tools = []
+                yield ("step", {"label": "Completing the answer", "tool": None, "step": step})
+                continue
+            trace.status = "cut off"
+            text = "".join(final_text_parts)
+            if not text.strip() and _READING_TOOLS.issuperset(completed_actions):
+                yield ("error", {"message": "The answer was cut off. Please try again."})
+                return
+            text = _with_cut_off_note(text).lstrip()
+            metadata = {
+                "tasks": created_tasks,
+                "citations": citations,
+                "confirmations": pending_confirmations,
+            }
+            yield ("text_replaced", {"text": text})
+            yield ("_result", {"text": text, "metadata": metadata})
+            yield ("done", metadata)
+            return
 
         call_count = len(requested_tool_calls or [])
         trace.add_model_call(
@@ -174,6 +239,7 @@ def run_agent_stream(
             yield ("done", metadata)
             return
 
+        unfinished_line = ""
         # Append the assistant's tool_calls message in OpenAI format
         assistant_msg: dict[str, Any] = {
             "role": "assistant",
