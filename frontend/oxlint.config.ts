@@ -10,6 +10,7 @@ import { defineConfig } from 'oxlint'
 // Which other modules a module may use. Keep this free of circles.
 const MODULE_USES: Record<string, string[]> = {
   auth: [],
+  landing: [],
   tasks: ['auth'],
   notes: ['auth'],
   documents: ['auth'],

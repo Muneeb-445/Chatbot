@@ -12,9 +12,14 @@ export function readTheme(): Theme {
   }
 }
 
-export function applyTheme(theme: Theme) {
+/** Change the colours of the page without remembering it. */
+export function showTheme(theme: Theme) {
   if (theme === 'system') delete document.documentElement.dataset.theme
   else document.documentElement.dataset.theme = theme
+}
+
+export function applyTheme(theme: Theme) {
+  showTheme(theme)
   try {
     localStorage.setItem(STORAGE_KEY, theme)
   } catch {

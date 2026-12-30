@@ -1,0 +1,27 @@
+.reveal {
+  transition:
+    transform 0.8s cubic-bezier(0.16, 0.84, 0.3, 1) var(--delay),
+    opacity 0.7s ease-out var(--delay);
+}
+
+.slide,
+.turn {
+  opacity: 0;
+  transition: none;
+}
+
+.slide {
+  transform: translateY(44px);
+}
+
+.turn {
+  transform: perspective(900px) translateY(24px) rotateY(-55deg);
+}
+
+@media print {
+  .slide,
+  .turn {
+    opacity: 1;
+    transform: none;
+  }
+}

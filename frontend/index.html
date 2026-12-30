@@ -4,12 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta
+      name="description"
+      content="An AI workspace for your chats, tasks, notes and PDFs. Tell it what you need in plain words."
+    />
     <title>Personal Assistant</title>
     <script>
       // Before the first paint, so the page does not flash in the other theme (see theme.ts)
       try {
         const theme = localStorage.getItem('assistant_theme')
-        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
+        // The page for visitors is always dark
+        const isVisitor = location.pathname === '/' && !sessionStorage.getItem('assistant_access_token')
+        if (isVisitor) document.documentElement.dataset.theme = 'dark'
+        else if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme
       } catch {}
     </script>
   </head>

@@ -32,6 +32,12 @@ export function RequireAuth() {
   )
 }
 
+/** The page for visitors. Everybody with a session goes to the app, which also checks it. */
+export function VisitorsOnly() {
+  const { status } = useSession()
+  return status === 'signedOut' ? <Outlet /> : <Navigate to="/chat" replace />
+}
+
 /** The sign-in pages. Signed-in users go to the page they asked for. */
 export function GuestOnly() {
   const { status } = useSession()

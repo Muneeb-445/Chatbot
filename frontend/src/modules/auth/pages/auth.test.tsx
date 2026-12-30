@@ -192,3 +192,17 @@ test('password managers get the right hints', async () => {
   expect(field('Password')).toHaveAttribute('autocomplete', 'new-password')
   expect(field('Confirm password')).toHaveAttribute('autocomplete', 'new-password')
 })
+
+test.each([
+  ['/login', 'Welcome back'],
+  ['/register', 'Create your account'],
+])('%s has a way back to the page for visitors', async (path, title) => {
+  const router = renderApp(path)
+  await heading(title)
+  expect(screen.getByRole('link', { name: /^Personal Assistant/ })).toHaveAttribute('href', '/')
+
+  await userEvent.click(screen.getByRole('link', { name: 'Home' }))
+
+  expect(await heading('Ask once. Consider it done.')).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/')
+})

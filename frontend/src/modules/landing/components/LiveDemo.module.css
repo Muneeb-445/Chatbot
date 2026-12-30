@@ -1,0 +1,309 @@
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes lift {
+  from {
+    opacity: 0.3;
+    transform: translateY(56px) scale(0.93) rotate(4deg);
+  }
+}
+
+.demo {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--panel);
+}
+
+.bar {
+  display: flex;
+  gap: 6px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  position: relative;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-lg);
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.tab:hover,
+.tab[aria-pressed='true'] {
+  color: var(--text);
+}
+
+.tab[aria-pressed='true'] {
+  background: var(--raised);
+}
+
+.progress {
+  position: absolute;
+  right: 20px;
+  bottom: 7px;
+  left: 20px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--text-muted);
+  transform-origin: left;
+  animation: fill 5.2s linear both;
+  animation-play-state: var(--state);
+}
+
+.pause {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.pause:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.stage {
+  display: grid;
+  grid-template-columns: 19fr 21fr;
+  height: 480px;
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 32px;
+  padding: 24px 46px;
+  border-right: 1px solid var(--border);
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.question {
+  align-self: flex-end;
+  min-height: 55px;
+  padding: 13px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 18px 18px 4px;
+  background: var(--raised);
+}
+
+.cursor {
+  display: inline-block;
+  width: 2px;
+  height: 1.15em;
+  margin-left: 1px;
+  background: var(--text);
+  vertical-align: -0.2em;
+  animation: blink 1s steps(1) infinite;
+}
+
+/* The place of the answer is kept, so the question does not jump when it arrives */
+.reply {
+  display: flex;
+  gap: 15px;
+  min-height: 88px;
+}
+
+.thinking {
+  flex: 1;
+  align-content: start;
+  padding-top: 8px;
+}
+
+.source {
+  margin-top: 8px;
+  white-space: normal;
+}
+
+.result {
+  display: grid;
+  place-items: center;
+  padding: 24px 40px;
+}
+
+.empty {
+  width: 100%;
+  max-width: 474px;
+  height: 292px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 14px;
+}
+
+.pdf {
+  display: grid;
+  align-self: end;
+  gap: 16px;
+  width: 100%;
+  max-width: 474px;
+  height: 100%;
+  max-height: 402px;
+  margin-bottom: -25px;
+  padding: 28px 32px;
+  border-bottom: 0;
+  border-radius: 14px 14px 0 0;
+  align-content: start;
+}
+
+.fileName {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-bottom: 8px;
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+
+@keyframes wipe {
+  from {
+    clip-path: inset(0 100% 0 0 round 10px);
+  }
+}
+
+.highlight {
+  margin: 0 -14px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--text-lg);
+  animation: wipe 0.6s 0.35s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+}
+
+.tasks {
+  width: 100%;
+  max-width: 474px;
+  font-size: var(--text-lg);
+}
+
+.tasks > * {
+  min-height: 58px;
+  padding: 0 20px;
+}
+
+.created {
+  font-weight: 600;
+}
+
+.notes {
+  position: relative;
+  width: min(100%, 360px);
+  height: 284px;
+}
+
+.notes > * {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+}
+
+.noteLeft {
+  background: var(--panel);
+  transform: translate(-30px, 34px) rotate(-9deg);
+}
+
+.noteRight {
+  background: var(--raised);
+  transform: translate(28px, 28px) rotate(6deg);
+}
+
+.note {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 26px 28px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-size: 15px;
+  animation: lift 0.7s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+}
+
+.noteTitle {
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+@media (max-width: 767px) {
+  .bar {
+    padding: 8px;
+  }
+
+  .tab {
+    min-height: 44px;
+    padding: 0 16px;
+  }
+
+  .progress {
+    right: 16px;
+    left: 16px;
+  }
+
+  .stage {
+    grid-template-columns: 1fr;
+    grid-template-rows: 238px 330px;
+    height: auto;
+  }
+
+  .chat {
+    justify-content: flex-start;
+    gap: 16px;
+    padding: 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 15px;
+  }
+
+  .result {
+    padding: 20px 16px;
+  }
+
+  .pdf {
+    height: 310px;
+    margin-bottom: -20px;
+    padding: 20px;
+    gap: 13px;
+  }
+
+  .tasks > * {
+    min-height: 54px;
+  }
+
+  .empty {
+    height: 270px;
+  }
+
+  .notes {
+    width: 70%;
+    height: 230px;
+  }
+
+  .note {
+    padding: 20px;
+  }
+}

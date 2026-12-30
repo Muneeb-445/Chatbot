@@ -1,0 +1,50 @@
+.requests {
+  display: grid;
+  gap: 16px;
+  padding: 100px 0 120px;
+  overflow: hidden;
+}
+
+.row {
+  display: flex;
+  gap: 16px;
+  width: max-content;
+  margin-left: -120px;
+  transform: translateX(var(--x, -200px));
+}
+
+.list {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list > * {
+  padding: 17px 26px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text-muted);
+  font-size: 22px;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .requests {
+    gap: 8px;
+    padding: 48px 0 72px;
+  }
+
+  .row,
+  .list {
+    gap: 8px;
+  }
+
+  .list > * {
+    padding: 10px 16px;
+    border-radius: 12px;
+    font-size: 15px;
+  }
+}

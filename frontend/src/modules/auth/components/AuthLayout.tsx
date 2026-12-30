@@ -1,4 +1,4 @@
-import { FileText, Search, SquareCheck } from 'lucide-react'
+import { ArrowLeft, FileText, Search, SquareCheck } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 
@@ -53,13 +53,13 @@ export function AuthLayout({
     <div className={styles.layout}>
       <title>{`${pageTitle} · Personal Assistant`}</title>
       <aside aria-label="About Personal Assistant" className={styles.about}>
-        <div className={styles.brand}>
+        <Link to="/" className={styles.brand}>
           <Logo size={52} />
-          <div>
-            <p className={styles.name}>Personal Assistant</p>
-            <p className={styles.tagline}>Your everyday AI assistant</p>
-          </div>
-        </div>
+          <span>
+            <span className={styles.name}>Personal Assistant</span>
+            <span className={styles.tagline}>Your everyday AI assistant</span>
+          </span>
+        </Link>
         <p className={styles.headline}>
           {headline[0]}
           <br />
@@ -79,6 +79,10 @@ export function AuthLayout({
           ))}
         </ul>
       </aside>
+      <Link to="/" className={styles.home}>
+        <ArrowLeft size={16} aria-hidden="true" />
+        Home
+      </Link>
       <main className={styles.main}>
         <div className={styles.content}>
           <h1 className={styles.title}>{title}</h1>

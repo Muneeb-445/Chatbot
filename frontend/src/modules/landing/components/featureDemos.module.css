@@ -1,0 +1,620 @@
+.sheet {
+  width: min(320px, calc(100% - 40px));
+}
+
+.tick {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--text-faint);
+  border-radius: 5px;
+  transition: background-color 0.2s;
+}
+
+.tick path {
+  fill: none;
+  stroke: var(--bg);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.3s ease-out;
+}
+
+.on {
+  border-color: var(--text-muted);
+  background: var(--text-muted);
+}
+
+.on path {
+  stroke-dashoffset: 0;
+}
+
+/* --- PDF ------------------------------------------------------------------ */
+.pdf {
+  position: relative;
+  align-self: stretch;
+  width: 100%;
+  margin-bottom: 26px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+}
+
+.papers {
+  position: absolute;
+  inset: 0;
+}
+
+.paper,
+.paperLeft,
+.paperRight {
+  position: absolute;
+  top: 38px;
+  left: calc(50% - 78px);
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  width: 156px;
+  height: 240px;
+  padding: 20px 16px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px 6px 0 0;
+  background: var(--panel);
+}
+
+.paper {
+  background: var(--bg);
+}
+
+.paperLeft {
+  transform: translate(-118px, 20px) rotate(-8deg);
+}
+
+.paperRight {
+  transform: translate(118px, 20px) rotate(8deg);
+}
+
+.answer {
+  position: relative;
+  height: 4px;
+}
+
+.answer::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--text);
+  content: '';
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.4s ease-out;
+}
+
+.marked::after {
+  transform: scaleX(1);
+}
+
+@keyframes scan {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(190px);
+  }
+}
+
+.scan {
+  position: absolute;
+  top: 8px;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--text);
+  opacity: 0;
+  animation: scan 1.5s 0.5s ease-in;
+}
+
+.pages {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  display: grid;
+  gap: 6px;
+}
+
+.pages > button {
+  min-width: 52px;
+  height: 46px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  word-spacing: var(--mono-spacing);
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    color 0.2s;
+}
+
+.pages > button:hover,
+.pages > [aria-pressed='true'] {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+/* --- Tasks ---------------------------------------------------------------- */
+.task {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.task:hover {
+  background: var(--raised);
+}
+
+.task:focus-visible {
+  outline-offset: -4px;
+}
+
+.taskTitle {
+  position: relative;
+  transition: color 0.3s;
+}
+
+.taskTitle::after {
+  position: absolute;
+  top: 55%;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: currentColor;
+  content: '';
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.3s ease-out;
+}
+
+[aria-checked='true'] > .taskTitle {
+  color: var(--text-muted);
+}
+
+[aria-checked='true'] > .taskTitle::after {
+  transform: scaleX(1);
+}
+
+/* --- Search --------------------------------------------------------------- */
+.search {
+  display: grid;
+  justify-items: center;
+  width: min(330px, calc(100% - 40px));
+}
+
+.searchBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--raised);
+  text-align: left;
+  cursor: pointer;
+}
+
+.searchBox > svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.4s ease-out;
+}
+
+.searchBox:hover > svg {
+  transform: rotate(90deg);
+}
+
+.link {
+  height: 34px;
+  border-left: 2px dotted var(--text-faint);
+}
+
+.found {
+  width: 100%;
+  min-height: 74px;
+  padding: 15px 16px;
+  border: 1px solid var(--text);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.found > :first-child {
+  font-weight: 600;
+}
+
+.found > :last-child {
+  color: var(--text-muted);
+}
+
+/* --- Models --------------------------------------------------------------- */
+.models {
+  position: relative;
+  width: min(460px, calc(100% - 40px));
+}
+
+.selection {
+  position: absolute;
+  top: 0;
+  right: 5px;
+  left: 5px;
+  height: 37px;
+  margin-top: 5px;
+  border-radius: 10px;
+  background: var(--raised);
+  transform: translateY(calc(var(--selected) * 47px));
+  transition: transform 0.45s cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+
+.model {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.4fr 1.1fr 44px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 47px;
+  padding: 0 18px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.model + .model {
+  border-top: 1px solid var(--border);
+}
+
+.model > :nth-child(2) {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.model:focus-visible {
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+/* --- Scanned page --------------------------------------------------------- */
+.scanned {
+  width: min(250px, calc(100% - 40px));
+}
+
+.scanPaper {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  transform: rotate(-3deg);
+  cursor: pointer;
+}
+
+.reading,
+.unread {
+  position: relative;
+  display: block;
+  height: 150px;
+}
+
+.photo,
+.clear {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  gap: 12px;
+  padding: 0 24px;
+  text-align: left;
+}
+
+.photo {
+  color: var(--text-faint);
+  filter: blur(2.2px);
+}
+
+.clear {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.unread > .clear,
+.unread > .beam {
+  display: none;
+}
+
+@keyframes develop {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+@keyframes beam {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  95% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(150px);
+  }
+}
+
+.reading > .clear {
+  animation: develop 1.8s 0.6s linear both;
+}
+
+.beam {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--text);
+  opacity: 0;
+  animation: beam 1.8s 0.6s linear;
+}
+
+/* --- Many at once, and questions ------------------------------------------ */
+.bulk {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.bulk p {
+  min-height: 40px;
+}
+
+.bulk p > :first-child {
+  flex: 1;
+}
+
+.say,
+.bubble {
+  padding: 11px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px 16px 4px;
+  background: var(--raised);
+}
+
+.say {
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.say:hover {
+  border-color: var(--text-faint);
+}
+
+.confirm {
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+
+.question {
+  display: grid;
+  gap: 16px;
+  width: min(290px, calc(100% - 40px));
+  padding: 20px;
+}
+
+.question > p {
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+
+.question > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.quiet:hover {
+  color: var(--text);
+}
+
+.memory {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  max-width: calc(100% - 40px);
+}
+
+.bubble {
+  font-size: var(--text-lg);
+  transition: opacity 0.3s;
+}
+
+.forgotten {
+  opacity: 0.45;
+}
+
+/* --- Light and dark ------------------------------------------------------- */
+.themes {
+  position: relative;
+  width: min(300px, calc(100% - 40px));
+  height: 180px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+}
+
+.app {
+  --page: var(--bg);
+  --side: var(--raised);
+  --quiet: var(--border-strong);
+  --loud: var(--text);
+
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 28% 1fr;
+  background: var(--page);
+}
+
+/* The page is always dark, so the light half mixes its colours from the dark ones */
+.light {
+  --page: var(--text);
+  --side: color-mix(in srgb, var(--text) 93%, var(--bg));
+  --quiet: color-mix(in srgb, var(--text) 78%, var(--bg));
+  --loud: var(--border-strong);
+
+  clip-path: inset(0 0 0 var(--split));
+}
+
+.app > :first-child {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 18px 14px;
+  background: var(--side);
+}
+
+.app span {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--quiet);
+}
+
+.app > :first-child > :first-child {
+  width: 70%;
+  height: 9px;
+  background: var(--loud);
+}
+
+.app > :last-child {
+  display: grid;
+  align-content: start;
+  gap: 11px;
+  padding: 24px 22px 0;
+}
+
+.app > :last-child > :first-child {
+  justify-self: end;
+  width: 55%;
+  height: 26px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+}
+
+.app > :last-child > :nth-child(2) {
+  width: 80%;
+  background: var(--loud);
+}
+
+.app > :last-child > :nth-child(3) {
+  width: 58%;
+  background: var(--loud);
+}
+
+.app > :last-child > :last-child {
+  height: 26px;
+  margin-top: 14px;
+  border: 1px solid var(--quiet);
+  border-radius: 8px;
+  background: transparent;
+}
+
+.divider {
+  position: absolute;
+  top: calc(50% - 15px);
+  left: clamp(2px, calc(var(--split) - 6px), calc(100% - 14px));
+  width: 12px;
+  height: 30px;
+  border: 1px solid var(--text-faint);
+  border-radius: 6px;
+  background: var(--raised);
+}
+
+.wiping > .light {
+  transition: clip-path 1.6s cubic-bezier(0.16, 0.84, 0.3, 1);
+}
+
+.wiping > .divider {
+  transition: left 1.6s cubic-bezier(0.16, 0.84, 0.3, 1);
+}
+
+.themes > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+.themes:has(input:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+@media (max-width: 767px) {
+  .paperLeft {
+    transform: translate(-88px, 20px) rotate(-8deg);
+  }
+
+  .paperRight {
+    transform: translate(88px, 20px) rotate(8deg);
+  }
+
+  /* Leaves room for the page buttons */
+  .papers {
+    right: 52px;
+  }
+
+  .model {
+    grid-template-columns: 1fr auto;
+  }
+
+  .model > :nth-child(2) {
+    display: none;
+  }
+}

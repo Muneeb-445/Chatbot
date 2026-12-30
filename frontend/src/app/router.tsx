@@ -1,9 +1,10 @@
 import { Suspense } from 'react'
-import { Navigate, Outlet, type RouteObject } from 'react-router'
+import { Outlet, type RouteObject } from 'react-router'
 
-import { GuestOnly, LoginPage, RegisterPage, RequireAuth } from '@/modules/auth'
+import { GuestOnly, LoginPage, RegisterPage, RequireAuth, VisitorsOnly } from '@/modules/auth'
 import { ChatPage } from '@/modules/chat'
 import { DocumentsPage } from '@/modules/documents'
+import { LandingPage } from '@/modules/landing'
 import { NotesPage } from '@/modules/notes'
 import { SettingsPage } from '@/modules/settings'
 import { TasksPage } from '@/modules/tasks'
@@ -22,7 +23,7 @@ export const routes: RouteObject[] = [
     ),
     errorElement: <ErrorPage />,
     children: [
-      { index: true, element: <Navigate to="/chat" replace /> },
+      { element: <VisitorsOnly />, children: [{ index: true, element: <LandingPage /> }] },
       {
         element: <GuestOnly />,
         children: [

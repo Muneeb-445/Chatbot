@@ -1,0 +1,73 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.width4 {
+  grid-column: span 4;
+}
+
+.width5 {
+  grid-column: span 5;
+}
+
+.width6 {
+  grid-column: span 6;
+}
+
+.width7 {
+  grid-column: span 7;
+}
+
+.demo {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 256px;
+}
+
+.text {
+  padding: 0 28px 30px;
+}
+
+.text > h3 {
+  font-size: 20px;
+}
+
+.text > p {
+  max-width: 440px;
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+@media (max-width: 1023px) {
+  .width4,
+  .width5,
+  .width6,
+  .width7 {
+    grid-column: span 6;
+  }
+
+  /* The last of nine */
+  .grid > :last-child {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 767px) {
+  .grid {
+    gap: 12px;
+  }
+
+  .grid > *,
+  .grid > :last-child {
+    grid-column: span 12;
+  }
+
+  .text {
+    padding: 0 20px 24px;
+  }
+}

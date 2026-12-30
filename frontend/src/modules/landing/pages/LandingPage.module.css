@@ -1,0 +1,205 @@
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(48px) rotate(2deg);
+  }
+}
+
+:global(html):has(.page) {
+  scroll-behavior: smooth;
+  scroll-padding-top: 80px;
+}
+
+.page {
+  overflow-x: clip;
+  background: var(--bg);
+}
+
+/* The accent colour is only for "Create your account" */
+.page :focus-visible {
+  outline-color: var(--text);
+}
+
+.wide {
+  max-width: 1340px;
+  margin: 0 auto;
+  padding: 0 40px;
+}
+
+.opening {
+  display: grid;
+  grid-template-columns: 1fr minmax(300px, 440px);
+  align-items: center;
+  gap: 40px;
+  padding: 88px 0 80px;
+}
+
+.headline {
+  font-size: clamp(56px, 7.3vw, 104px);
+  letter-spacing: -0.05em;
+  line-height: 0.98;
+}
+
+.headline > span {
+  display: block;
+  white-space: nowrap;
+  transform-origin: left bottom;
+  animation: arrive 0.9s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+}
+
+.headline > :last-child {
+  animation-delay: 0.14s;
+}
+
+.intro > p {
+  color: var(--text-muted);
+  font-size: 18px;
+  line-height: 1.66;
+}
+
+.create {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  margin-top: 26px;
+  padding: 0 26px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 17px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+
+.create:hover {
+  background: var(--accent-hover);
+}
+
+.section {
+  padding-top: 40px;
+  padding-bottom: 100px;
+}
+
+.sectionHead {
+  display: grid;
+  grid-template-columns: 1fr minmax(260px, 440px);
+  align-items: end;
+  gap: 40px;
+  margin-bottom: 56px;
+}
+
+.sectionHead > h2 {
+  max-width: 580px;
+  font-size: clamp(40px, 4vw, 56px);
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+.sectionHead > p {
+  color: var(--text-muted);
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.closing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 90px 20px 150px;
+  text-align: center;
+}
+
+.closing > h2 {
+  margin-top: 36px;
+  font-size: clamp(44px, 6vw, 86px);
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+
+.closing > .create {
+  margin-top: 38px;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 1340px;
+  margin: 0 auto;
+  padding: 28px 40px 40px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+@media (max-width: 1023px) {
+  .opening,
+  .sectionHead {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .opening {
+    padding: 64px 0 56px;
+  }
+
+  .intro {
+    max-width: 560px;
+  }
+}
+
+@media (max-width: 767px) {
+  .wide {
+    padding: 0 20px;
+  }
+
+  .opening {
+    gap: 18px;
+    padding: 36px 0 40px;
+  }
+
+  .headline {
+    font-size: clamp(38px, 12vw, 56px);
+  }
+
+  .intro > p {
+    font-size: var(--text-lg);
+  }
+
+  .create {
+    width: 100%;
+    max-width: 400px;
+    min-height: 48px;
+    margin-top: 22px;
+    font-size: var(--text-lg);
+  }
+
+  .section {
+    padding-top: 24px;
+    padding-bottom: 72px;
+  }
+
+  .sectionHead {
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+
+  .sectionHead > h2 {
+    font-size: 34px;
+  }
+
+  .sectionHead > p {
+    font-size: var(--text-lg);
+  }
+
+  .closing {
+    padding: 48px 20px 88px;
+  }
+
+  .footer {
+    padding: 24px 20px 32px;
+    font-size: var(--text-sm);
+  }
+}
