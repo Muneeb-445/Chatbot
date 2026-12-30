@@ -43,7 +43,7 @@ def chat(client, headers, monkeypatch, caplog):
     """Send a message to a model. Returns the logged fields per event."""
 
     def run(llm: BaseLLM) -> dict[str, list[dict[str, Any]]]:
-        monkeypatch.setattr(chat_service, "get_llm", lambda: llm)
+        monkeypatch.setattr(chat_service, "get_llm", lambda model_id: llm)
         caplog.clear()
         with caplog.at_level(logging.INFO, logger="chatbot"):
             client.post("/api/chat", json={"message": QUESTION}, headers=headers)

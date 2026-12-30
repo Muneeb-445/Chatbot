@@ -41,6 +41,17 @@ _STEP_LABELS = {
 }
 
 
+# These change nothing, so a question that fails after them can simply be asked again
+_READING_TOOLS = {
+    "list_memories",
+    "search_notes",
+    "list_notes",
+    "search_documents",
+    "summarize_document",
+    "list_tasks",
+}
+
+
 def _wait_label(chunk: LLMChunk) -> str:
     if chunk.wait_reason == "limit":
         return f"Waiting {chunk.wait_seconds:.0f} s for the AI service's usage limit"
@@ -68,8 +79,9 @@ def run_agent_stream(
     """Run the streaming tool-calling loop up to MAX_AGENT_STEPS.
 
     Yields tuples of (event_name, event_payload) for SSE streaming.
-    Also yields a final ("_result", {"text": ..., "metadata": ...}) internal tuple
-    so the caller can persist the assistant message.
+    Also yields internal tuples for the caller: ("_result", {"text": ..., "metadata": ...}) at
+    the end, to persist the assistant message, and ("_used_up", {"free_in_seconds": ...}) when
+    the daily limit of the model is reached.
     """
     trace = trace or ChatTrace()
     tools = get_tool_schemas()
@@ -106,7 +118,9 @@ def run_agent_stream(
             elif chunk.type == "error":
                 trace.add_model_call(step, llm.provider, step_started, usage, "failed", waited_ms)
                 trace.status = "failed"
-                if created_tasks or completed_actions:
+                if chunk.used_up:
+                    yield ("_used_up", {"free_in_seconds": chunk.free_in_seconds})
+                if not _READING_TOOLS.issuperset(completed_actions):
                     partial_note = (
                         f"\n\nNote: {chunk.error_message} "
                         f"(Completed before interruption: {', '.join(completed_actions)}.)"
@@ -160,7 +174,7 @@ def run_agent_stream(
             yield ("done", metadata)
             return
 
-        # Append the assistant's tool_calls message in OpenAI/Groq format
+        # Append the assistant's tool_calls message in OpenAI format
         assistant_msg: dict[str, Any] = {
             "role": "assistant",
             "content": "".join(step_text_parts) if step_text_parts else None,
@@ -169,6 +183,7 @@ def run_agent_stream(
                     "id": tc.id,
                     "type": "function",
                     "function": {"name": tc.name, "arguments": tc.arguments},
+                    **({"extra_content": tc.extra_content} if tc.extra_content else {}),
                 }
                 for tc in requested_tool_calls
             ],

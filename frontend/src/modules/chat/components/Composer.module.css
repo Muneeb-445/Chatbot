@@ -33,21 +33,19 @@
 .actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
+  gap: 4px;
+  /* As wide as the box with its border, because the model menu follows this edge */
+  margin: 0 -9px;
+  padding: 0 9px;
 }
 
-/* Everything else stays on the right */
-.attach {
-  margin-right: auto;
-}
-
-.hint {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
+.send {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .tooLong {
+  padding: 0 8px 8px;
   color: var(--danger);
   font-size: var(--text-sm);
 }
@@ -56,9 +54,5 @@
   /* iPhones zoom into inputs with smaller text */
   .input {
     font-size: 16px;
-  }
-
-  .hint {
-    display: none;
   }
 }

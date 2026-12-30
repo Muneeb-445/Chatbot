@@ -3,8 +3,30 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Iterator
+
+
+@dataclass(frozen=True)
+class Provider:
+    """An AI service."""
+
+    id: str  # used in the logs
+    name: str
+    base_url: str  # of its OpenAI-compatible API
+    key_setting: str  # the name of its API key in the settings
+    llm: Callable[[Provider, Model], BaseLLM] | None = None  # only if it needs its own class
+
+
+@dataclass(frozen=True)
+class Model:
+    """A model that the user can choose."""
+
+    id: str  # the service's name for it
+    provider_id: str
+    name: str
+    description: str
 
 
 @dataclass
@@ -14,6 +36,8 @@ class ToolCallDelta:
     id: str
     name: str
     arguments: str  # JSON string
+    # What the service wants back unchanged together with the tool's result
+    extra_content: dict[str, Any] | None = None
 
 
 @dataclass
@@ -33,6 +57,8 @@ class LLMChunk:
     tool_calls: list[ToolCallDelta] = field(default_factory=list)
     error_message: str = ""
     wait_seconds: float = 0  # for "waiting": the provider pauses before it tries again
+    used_up: bool = False  # for "error": the daily limit of the model is reached
+    free_in_seconds: float | None = None  # with used_up, when the provider says it
     wait_reason: str = ""  # "limit" | "connection"
     usage: TokenUsage | None = None  # on the last chunk, when the provider reports it
 

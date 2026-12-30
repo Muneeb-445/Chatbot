@@ -13,8 +13,9 @@ const MODULE_USES: Record<string, string[]> = {
   tasks: ['auth'],
   notes: ['auth'],
   documents: ['auth'],
-  settings: ['auth'],
-  chat: ['auth', 'tasks', 'documents'],
+  models: [],
+  settings: ['auth', 'models'],
+  chat: ['auth', 'tasks', 'documents', 'models'],
 }
 
 const insideModule = {

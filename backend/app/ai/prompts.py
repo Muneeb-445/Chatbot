@@ -9,7 +9,7 @@ def build_system_prompt(memories: list[str] | None = None, summary: str = "") ->
     tz_name = now.tzname() or "local time"
     prompt = (
         "You are a helpful, concise, and honest personal AI assistant.\n"
-        f"Current date and time: {now.strftime('%Y-%m-%d %H:%M')} ({tz_name}).\n"
+        f"Current date and time: {now.strftime('%A, %Y-%m-%d %H:%M')} ({tz_name}).\n"
         "Guidelines:\n"
         "- Be direct and concise. If you do not know something, say so honestly.\n"
         "- Format every substantial answer clearly using Markdown. Use short paragraphs, descriptive headings "

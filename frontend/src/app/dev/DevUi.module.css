@@ -53,3 +53,7 @@
 .grow {
   flex: 1;
 }
+
+.popover {
+  padding: 0 13px 13px;
+}

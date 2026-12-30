@@ -10,6 +10,7 @@ import { EmptyState } from '@/shared/ui/EmptyState'
 import { Logo } from '@/shared/ui/Logo'
 import { Menu } from '@/shared/ui/Menu'
 import { PasswordField } from '@/shared/ui/PasswordField'
+import { Popover } from '@/shared/ui/Popover'
 import { SegmentedControl } from '@/shared/ui/SegmentedControl'
 import { Skeleton } from '@/shared/ui/Skeleton'
 import { StatusDot } from '@/shared/ui/StatusDot'
@@ -38,6 +39,7 @@ export default function DevUi() {
   const [theme, setTheme] = useTheme()
   const [filter, setFilter] = useState<'open' | 'done'>('open')
   const [asking, setAsking] = useState(false)
+  const [isPopoverOpen, setPopoverOpen] = useState(false)
   const showToast = useToast()
 
   return (
@@ -120,6 +122,18 @@ export default function DevUi() {
             { value: 'done', label: 'Done', count: 0 },
           ]}
         />
+      </Section>
+
+      <Section title="Popover">
+        <Popover
+          open={isPopoverOpen}
+          onOpenChange={setPopoverOpen}
+          title="Model"
+          align="start"
+          trigger={<Button>Open</Button>}
+        >
+          <p className={styles.popover}>On a phone this comes from the bottom of the screen.</p>
+        </Popover>
       </Section>
 
       <Section title="Banners">

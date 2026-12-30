@@ -3,12 +3,12 @@
 import logging
 from types import SimpleNamespace
 
-import httpx
+import httpx2 as httpx  # what the openai library uses
 import pytest
 from fastapi.testclient import TestClient
-from groq import APITimeoutError, AuthenticationError, RateLimitError
+from openai import APITimeoutError, AuthenticationError, RateLimitError
 
-from app.ai.llm import groq as groq_module
+from app.ai.llm import openai_compatible
 from app.core.config import get_settings
 from app.services import assistant as assistant_service
 
@@ -37,11 +37,15 @@ def status(client: TestClient, monkeypatch: pytest.MonkeyPatch):
         return SimpleNamespace(data=[SimpleNamespace(id=name) for name in ask.groq])
 
     ask.calls = 0
-    ask.groq = [get_settings().GROQ_MODEL]
+    ask.choose = lambda model: client.patch(
+        "/api/models/preferences", json={"model": model}, headers=headers
+    )
+    ask.groq = ["openai/gpt-oss-20b"]
     fake = SimpleNamespace(models=SimpleNamespace(list=list_models))
-    monkeypatch.setattr(groq_module, "Groq", lambda **kwargs: fake)
-    monkeypatch.setenv("LLM_MODE", "groq")
+    monkeypatch.setattr(openai_compatible, "OpenAI", lambda **kwargs: fake)
+    monkeypatch.setenv("LLM_MODE", "live")
     monkeypatch.setenv("GROQ_API_KEY", "gsk_test")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-20b")
     get_settings.cache_clear()
     assistant_service.forget_status()
     yield ask
@@ -113,3 +117,12 @@ def test_without_a_key(status, monkeypatch):
 
     assert status() == "not_connected"
     assert status.calls == 0
+
+
+def test_every_model_is_checked_by_itself(status):
+    assert status() == "connected"
+
+    status.choose("openai/gpt-oss-120b")
+
+    assert status() == "not_connected"  # the fake Groq only has the default model
+    assert status.calls == 2

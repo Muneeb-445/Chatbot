@@ -56,6 +56,8 @@ def isolated_db(
     monkeypatch.setenv("DATABASE_URL", test_database_url)
     monkeypatch.setenv("UPLOAD_DIR", str(tmp_path / "uploads"))
     monkeypatch.setenv("LLM_MODE", "mock")
+    monkeypatch.setenv("GROQ_API_KEY", "")  # tests never call a real AI service
+    monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("RERANK_ENABLED", "false")  # tests that need it use a fake model
     monkeypatch.setenv("SECRET_KEY", "test-secret-key-12345")
 

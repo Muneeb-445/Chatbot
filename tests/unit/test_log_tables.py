@@ -36,7 +36,7 @@ def terminal():
 
 def test_a_groq_call_is_one_row_in_straight_columns(terminal):
     lines = terminal(
-        "llm_completed", model="openai/gpt-oss-20b", duration_ms=1402.1, input_tokens=1492, output_tokens=55
+        "llm_completed", provider="groq", model="openai/gpt-oss-20b", duration_ms=1402.1, input_tokens=1492, output_tokens=55
     )
 
     header, rule, row = terminal.stream.getvalue().splitlines()
@@ -45,6 +45,14 @@ def test_a_groq_call_is_one_row_in_straight_columns(terminal):
     )
     for title in ("LEVEL", "ID", "AREA", "EVENT", "RESULT", "DETAILS"):
         assert row[header.index(title) - 1] == " " and row[header.index(title)] != " "
+
+
+def test_every_service_has_its_own_name(terminal):
+    lines = terminal(
+        "llm_completed", provider="gemini", model="gemini-3.5-flash-lite", duration_ms=1, input_tokens=9, output_tokens=2
+    )
+
+    assert lines[2].split()[2:4] == ["gemini", "call"]
 
 
 def test_a_refused_groq_call_shows_why(terminal):
@@ -227,6 +235,12 @@ def test_the_file_has_every_event_as_json(tmp_path, restore_logging, capsys):
 
     assert _events(path) == ["agent_completed", "chat_started"]
     assert "agent_completed" not in capsys.readouterr().out
+
+
+def test_calls_to_the_ai_service_are_not_logged_a_second_time(restore_logging):
+    configure_logging("INFO", "table", "")
+
+    assert not logging.getLogger("httpx2").isEnabledFor(logging.INFO)
 
 
 def test_configuring_twice_writes_each_event_once(tmp_path, restore_logging):

@@ -3,12 +3,14 @@
 import logging
 from types import SimpleNamespace
 
-import httpx
+import httpx2 as httpx  # what the openai library uses
 import pytest
-from groq import APIConnectionError, APIError, APIStatusError, RateLimitError
+from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError, RateLimitError
 
-from app.ai.llm import groq as groq_module
-from app.ai.llm.groq import GroqLLM, _error_kind, _reason
+from app.ai.llm import openai_compatible
+from app.ai.llm.factory import get_llm
+from app.ai.llm.groq import GroqLLM
+from app.core.config import get_settings
 
 REQUEST = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
 SECRET_TEXT = "my private question"
@@ -19,10 +21,8 @@ def _chunk(content=None, tool=None, usage=None):
         SimpleNamespace(index=0, id="c1", function=SimpleNamespace(name=tool, arguments="{}"))
     ]
     delta = SimpleNamespace(content=content, tool_calls=calls)
-    return SimpleNamespace(
-        choices=[SimpleNamespace(delta=delta)],
-        x_groq=usage and SimpleNamespace(usage=usage),
-    )
+    # The tokens come in a last chunk without text
+    return SimpleNamespace(choices=[] if usage else [SimpleNamespace(delta=delta)], usage=usage)
 
 
 USAGE = SimpleNamespace(prompt_tokens=1492, completion_tokens=55)
@@ -44,11 +44,19 @@ def _limit(name="tokens per minute (TPM)", retry_after=None):
 
 
 @pytest.fixture()
-def ask(isolated_db, monkeypatch, caplog):
-    """Run one call against scripted responses. Returns the chunks and the log records."""
+def groq(isolated_db, monkeypatch) -> GroqLLM:
+    monkeypatch.setenv("LLM_MODE", "live")
     monkeypatch.setenv("GROQ_API_KEY", "test")
-    monkeypatch.setattr(groq_module.time, "sleep", lambda seconds: None)
-    groq_module.get_settings.cache_clear()
+    get_settings.cache_clear()
+    llm = get_llm()
+    assert isinstance(llm, GroqLLM)
+    return llm
+
+
+@pytest.fixture()
+def ask(groq, monkeypatch, caplog):
+    """Run one call against scripted responses. Returns the chunks and the log records."""
+    monkeypatch.setattr(openai_compatible.time, "sleep", lambda seconds: None)
 
     def run(*responses):
         script = iter(responses)
@@ -59,11 +67,10 @@ def ask(isolated_db, monkeypatch, caplog):
                 raise response
             return response
 
-        llm = GroqLLM()
-        llm.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        groq.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
         caplog.clear()
         with caplog.at_level(logging.INFO, logger="chatbot.llm"):
-            chunks = list(llm.stream_chat([{"role": "user", "content": SECRET_TEXT}], tools=[{}]))
+            chunks = list(groq.stream_chat([{"role": "user", "content": SECRET_TEXT}], tools=[{}]))
         assert SECRET_TEXT not in str([vars(record) for record in caplog.records])
         return chunks, caplog.records
 
@@ -129,6 +136,19 @@ def test_a_daily_limit_fails_at_once_and_says_so(ask):
 
     assert [chunk.type for chunk in chunks] == ["error"]
     assert "daily limit" in chunks[0].error_message
+    assert (chunks[0].used_up, chunks[0].free_in_seconds) == (True, 864.5)
+
+
+def test_a_limit_per_minute_does_not_use_up_the_model(ask):
+    chunks, _ = ask(_limit(retry_after=90))
+
+    assert (chunks[0].type, chunks[0].used_up) == ("error", False)
+
+
+def test_a_daily_limit_without_a_time(ask):
+    chunks, _ = ask(*[_limit("tokens per day (TPD)")] * 5)
+
+    assert (chunks[-1].used_up, chunks[-1].free_in_seconds) == (True, None)
 
 
 @pytest.mark.parametrize(("cls", "status"), [(RateLimitError, 429), (APIStatusError, 413)])
@@ -164,11 +184,17 @@ def test_an_answer_that_already_started_is_not_repeated(ask):
     assert [chunk.type for chunk in chunks] == ["text", "error"]
 
 
-def test_the_groq_library_does_not_retry_by_itself(isolated_db, monkeypatch):
-    monkeypatch.setenv("GROQ_API_KEY", "test")
-    groq_module.get_settings.cache_clear()
+def test_the_library_does_not_retry_by_itself(groq):
+    assert groq.client.max_retries == 0
 
-    assert GroqLLM().client.max_retries == 0
+
+def test_a_service_that_hangs_is_given_up(groq, ask):
+    assert groq.client.timeout.read == 30  # the library's own limit is 10 minutes
+
+    chunks, _ = ask(*[APITimeoutError(REQUEST)] * 3)
+
+    assert [chunk.type for chunk in chunks] == ["waiting", "waiting", "error"]
+    assert "does not answer" in chunks[-1].error_message
 
 
 def test_the_last_refusal_has_no_retry(ask):
@@ -210,10 +236,10 @@ def test_an_error_in_the_middle_of_the_stream_shows_its_reason(ask):
         ("", "other"),
     ],
 )
-def test_error_kinds(message, kind):
-    assert _error_kind(message) == kind
+def test_error_kinds(groq, message, kind):
+    assert groq._error_kind(message) == kind
 
 
-def test_a_reason_without_a_readable_body():
-    assert _reason(ValueError(SECRET_TEXT)) == "ValueError"
-    assert len(_reason(_refusal(APIStatusError, 500, "x" * 5000))) == 200
+def test_a_reason_without_a_readable_body(groq):
+    assert groq._reason(ValueError(SECRET_TEXT)) == "ValueError"
+    assert len(groq._reason(_refusal(APIStatusError, 500, "x" * 5000))) == 200

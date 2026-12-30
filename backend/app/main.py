@@ -18,12 +18,14 @@ from app.api.routers import (
     documents,
     health,
     memories,
+    models,
     notes,
     tasks,
 )
 from app.core.config import get_settings
 from app.core.logging_config import configure_logging, log_event
 from app.db.migrate import init_db
+from app.services import models as model_service
 
 logger = logging.getLogger("chatbot")
 
@@ -32,11 +34,7 @@ logger = logging.getLogger("chatbot")
 async def lifespan(_app: FastAPI):
     """Initialize database tables and validate startup configuration."""
     settings = get_settings()
-    if settings.LLM_MODE == "groq" and not settings.GROQ_API_KEY.strip():
-        raise RuntimeError(
-            "LLM_MODE is set to 'groq', but GROQ_API_KEY is empty. "
-            "Add your Groq API key to .env (or set LLM_MODE=mock) and restart."
-        )
+    model_service.check_configuration()
     Path(settings.UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
     init_db()
     log_event(
@@ -76,6 +74,7 @@ def create_app() -> FastAPI:
     application.include_router(chat.router)
     application.include_router(conversations.router)
     application.include_router(memories.router)
+    application.include_router(models.router)
     application.include_router(notes.router)
     application.include_router(documents.router)
     application.include_router(tasks.router)

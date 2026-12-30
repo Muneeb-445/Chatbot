@@ -129,7 +129,7 @@ def test_agent_step_limit_stops_at_8(client: TestClient, monkeypatch: pytest.Mon
 
     import app.services.chat as chat_mod
 
-    monkeypatch.setattr(chat_mod, "get_llm", lambda: InfiniteToolLLM())
+    monkeypatch.setattr(chat_mod, "get_llm", lambda model_id: InfiniteToolLLM())
 
     u1 = client.post("/api/auth/register", json={"email": "loop@example.com", "password": "Password1"}).json()
     h1 = {"Authorization": f"Bearer {u1['access_token']}"}
@@ -140,13 +140,14 @@ def test_agent_step_limit_stops_at_8(client: TestClient, monkeypatch: pytest.Mon
     assert "maximum number of steps (8)" in body
 
 
-def test_startup_fails_in_groq_mode_without_key(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv("LLM_MODE", "groq")
+def test_startup_fails_in_live_mode_without_a_key(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("LLM_MODE", "live")
     monkeypatch.setenv("GROQ_API_KEY", "")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
     get_settings.cache_clear()
 
     app = create_app()
-    with pytest.raises(RuntimeError, match="GROQ_API_KEY is empty"):
+    with pytest.raises(RuntimeError, match="No AI service has an API key. Add GROQ_API_KEY or GEMINI_API_KEY"):
         with TestClient(app):
             pass
 
@@ -198,7 +199,7 @@ def test_partial_progress_preserved_on_step2_error(client: TestClient, monkeypat
 
     import app.services.chat as chat_mod
 
-    monkeypatch.setattr(chat_mod, "get_llm", lambda: FailOnSecondStepLLM())
+    monkeypatch.setattr(chat_mod, "get_llm", lambda model_id: FailOnSecondStepLLM())
 
     u1 = client.post("/api/auth/register", json={"email": "partial@example.com", "password": "Password1"}).json()
     h1 = {"Authorization": f"Bearer {u1['access_token']}"}

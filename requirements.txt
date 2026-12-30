@@ -11,7 +11,7 @@ python-multipart==0.0.20
 passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
 python-jose[cryptography]==3.3.0
-groq==0.15.0
+openai==3.76.1
 sentence-transformers==3.3.1
 pypdf==5.1.0
 pypdfium2==5.16.0

@@ -50,7 +50,20 @@ def test_times_tokens_and_errors_are_added_up(report):
     assert "Whole answer 2 5.00 s 5.00 s 1".split() in rows
     assert "First word 1 4.00 s 4.00 s -".split() in rows
     assert "m 2 300 30".split() in rows
-    assert "429 requests per day 1".split() in rows
+    assert "Groq 429 requests per day 1".split() in rows
+
+
+def test_every_service_has_its_own_rows(report):
+    rows = report(
+        _call(1000, 1, 1, provider="groq"),
+        _call(3000, 1, 1, provider="gemini"),
+        _line("llm_rate_limited", provider="gemini", status_code=429, error_kind="requests per minute", retry_in_ms=9000),
+    )
+
+    assert "Groq calls 1 1.00 s 1.00 s 0".split() in rows
+    assert "Gemini calls 2 3.00 s 3.00 s 1".split() in rows
+    assert "Waiting for Gemini 1 9.00 s 9.00 s -".split() in rows
+    assert "Gemini 429 requests per minute 1".split() in rows
 
 
 def test_older_files_count_but_old_events_do_not(report):
@@ -83,4 +96,4 @@ def test_the_daily_estimate_counts_one_model(limit, row):
         )
     ]
 
-    assert row.split() in [line.split() for line in daily_tokens(events, "m", limit).splitlines()]
+    assert row.split() in [line.split() for line in daily_tokens(events, ["m"], limit).splitlines()]

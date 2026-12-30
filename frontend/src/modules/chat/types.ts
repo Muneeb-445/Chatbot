@@ -45,10 +45,21 @@ export type Run = AnswerExtras & {
   step: string | null
   status: 'running' | 'done' | 'stopped' | 'failed'
   failure: Failure | null
+  /** Set when the model could not go on because of its daily limit. */
+  usedUp: UsedUp | null
   /** The connection broke once, so nobody knows what the assistant has done. */
   uncertain: boolean
   /** What became of each confirmation, such as "3 notes deleted". */
   decisions: Record<number, string>
+}
+
+/** The daily limit of a model is reached. */
+export type UsedUp = {
+  model: { id: string; name: string }
+  /** When it answers again, or null when the service did not say it. */
+  freeAt: number | null
+  /** A model that may still answer. */
+  other: { id: string; name: string } | null
 }
 
 export type Failure = {
@@ -65,5 +76,9 @@ export type ChatEvent =
   | { event: 'token'; data: { text: string } }
   | { event: 'task_created'; data: { task: CreatedTask } }
   | { event: 'confirmation'; data: Confirmation }
+  | {
+      event: 'model_used_up'
+      data: Omit<UsedUp, 'freeAt'> & { free_in_seconds: number | null }
+    }
   | { event: 'error'; data: { message: string } }
   | { event: 'done'; data: AnswerExtras }

@@ -30,7 +30,7 @@ _SECRET_KEYS = re.compile(
     re.IGNORECASE,
 )
 _SECRET_VALUES = re.compile(
-    r"\b(?:gsk_[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]+|Bearer\s+[A-Za-z0-9._~+/-]+)\b",
+    r"\b(?:gsk_[A-Za-z0-9_-]+|AIza[A-Za-z0-9_-]+|AQ\.[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]+|Bearer\s+[A-Za-z0-9._~+/-]+)\b",
     re.IGNORECASE,
 )
 
@@ -235,9 +235,10 @@ def configure_logging(level: str = "INFO", log_format: str = "table", log_file: 
             logging.getLogger(name).handlers.clear()
             logging.getLogger(name).propagate = True
     logging.getLogger("uvicorn.error").setLevel(numeric_level)
-    # Every request, and every call to Groq, is already logged by the app itself
+    # Every request, and every call to an AI service, is already logged by the app itself
     logging.getLogger("uvicorn.access").setLevel(max(numeric_level, logging.WARNING))
     logging.getLogger("httpx").setLevel(max(numeric_level, logging.WARNING))
+    logging.getLogger("httpx2").setLevel(max(numeric_level, logging.WARNING))
     # Loading the models is logged by the integrations
     logging.getLogger("sentence_transformers").setLevel(max(numeric_level, logging.WARNING))
     # Reports harmless font problems, sometimes for every page of a PDF

@@ -80,7 +80,7 @@ function NoReply({ run, onRetry }: { run: Run; onRetry: (() => void) | undefined
     >
       {kind === 'connection'
         ? 'The connection was lost. Some changes may already be saved.'
-        : `Your message is saved${changedNothing ? ' and no tasks were created' : ''}. ${reason}`}
+        : `Your message is saved${changedNothing ? ' and no tasks were created' : ''}. ${run.usedUp ? '' : reason}`}
     </Banner>
   )
 }

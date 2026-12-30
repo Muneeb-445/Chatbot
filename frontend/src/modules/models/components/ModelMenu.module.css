@@ -1,0 +1,74 @@
+.trigger {
+  min-width: 0;
+  color: var(--text);
+}
+
+.trigger:hover:enabled,
+.trigger[data-state='open'] {
+  background: var(--raised);
+}
+
+/* On a narrow phone a long name is cut, so that Send stays visible */
+.current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0 4px 6px;
+  list-style: none;
+}
+
+.model {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.model:focus-visible {
+  outline-offset: -2px;
+}
+
+.model:hover,
+.model[aria-pressed='true'] {
+  background: var(--raised);
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+
+.description {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 767px) {
+  .model {
+    min-height: 66px;
+    padding: 8px 12px;
+  }
+}

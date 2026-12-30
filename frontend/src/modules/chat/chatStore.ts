@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 
 import type { Document } from '@/modules/documents'
+import { getSelectedModel } from '@/modules/models'
 import { storeTask } from '@/modules/tasks'
 import { ApiError } from '@/shared/api/errors'
 
@@ -131,6 +132,7 @@ export class ChatStore {
       step: null,
       status: 'running',
       failure: null,
+      usedUp: null,
       uncertain: false,
       citations: [],
       tasks: [],
@@ -146,12 +148,12 @@ export class ChatStore {
     this.#start(run)
   }
 
-  /** Try a failed question again. The server never saves it twice. */
-  retry(id: number) {
+  /** Try a failed question again, also with another model. The server never saves it twice. */
+  retry(id: number, modelId?: string) {
     const run = this.#state.runs.find((r) => r.id === id)
     if (run?.status !== 'failed') return
-    this.#change(id, { status: 'running', text: '', step: null, failure: null })
-    this.#start(run)
+    this.#change(id, { status: 'running', text: '', step: null, failure: null, usedUp: null })
+    this.#start(run, modelId)
   }
 
   /** Remember what became of a confirmation. */
@@ -161,10 +163,10 @@ export class ChatStore {
   }
 
   /** "run" is how it was before: with a failure for another try. */
-  #start(run: Run) {
+  #start(run: Run, modelId?: string) {
     const controller = new AbortController()
     this.#controllers.set(run.id, controller)
-    void this.#answer(run, controller.signal)
+    void this.#answer(run, controller.signal, modelId)
   }
 
   stop(id: number) {
@@ -183,7 +185,7 @@ export class ChatStore {
     this.#controllers.forEach((controller) => controller.abort())
   }
 
-  async #answer(run: Run, signal: AbortSignal) {
+  async #answer(run: Run, signal: AbortSignal, modelId?: string) {
     const { id, chatId, question } = run
     let { sent, tasks } = run
     let { confirmations } = run
@@ -206,9 +208,11 @@ export class ChatStore {
         this.#refresh()
         return
       }
+      // The choice may still be on its way to the server, so it is sent with the question
+      const model = modelId ?? getSelectedModel(this.#queryClient)
       const body = sent
-        ? { conversation_id: chatId, retry: true as const }
-        : { conversation_id: chatId, message: question }
+        ? { conversation_id: chatId, retry: true as const, model }
+        : { conversation_id: chatId, message: question, model }
       for await (const { event, data } of streamChat(body, signal)) {
         if (signal.aborted) return
         if (event === 'conversation') {
@@ -230,6 +234,10 @@ export class ChatStore {
         } else if (event === 'confirmation') {
           confirmations = [...confirmations, data]
           this.#change(id, { confirmations })
+        } else if (event === 'model_used_up') {
+          const { model, other, free_in_seconds } = data
+          const freeAt = free_in_seconds === null ? null : Date.now() + free_in_seconds * 1000
+          this.#change(id, { usedUp: { model, other, freeAt } })
         } else if (event === 'error') {
           fail({ kind: 'server', reason: data.message })
           return

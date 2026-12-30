@@ -28,10 +28,16 @@ def chat_stream(
 ):
     """Stream an assistant reply via SSE, persisting conversation history and using memories."""
     if payload.retry:
-        turn = chat_service.start_retry(db, current_user.id, payload.conversation_id)
+        turn = chat_service.start_retry(
+            db, current_user, payload.conversation_id, model_id=payload.model
+        )
     else:
         turn = chat_service.start_turn(
-            db, current_user.id, payload.message, payload.conversation_id
+            db,
+            current_user,
+            payload.message,
+            payload.conversation_id,
+            model_id=payload.model,
         )
 
     def event_generator() -> Iterator[str]:

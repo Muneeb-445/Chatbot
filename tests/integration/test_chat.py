@@ -1,5 +1,7 @@
 """Stage 2 tests: streaming chat endpoint and authentication guard."""
 
+from datetime import datetime
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -18,6 +20,10 @@ def test_system_prompt_requires_a_search_for_document_questions():
 
     assert "ALWAYS call it before answering" in prompt
     assert "Never present general knowledge as if it came from a document" in prompt
+
+
+def test_system_prompt_names_the_weekday():
+    assert f"Current date and time: {datetime.now():%A, %Y-%m-%d}" in build_system_prompt()
 
 
 def test_system_prompt_requests_markdown_structure():

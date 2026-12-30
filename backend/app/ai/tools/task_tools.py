@@ -54,6 +54,12 @@ class DeleteTasksArgs(BaseModel):
     delete_all: bool = False
 
 
+# Models often calculate weekdays wrongly, so the server does it (resolve_due_date)
+_DUE_DATE = (
+    "'today', 'tomorrow', a weekday such as 'friday', or 'in 10 days': never calculate the date of a "
+    "weekday yourself. Any other day as YYYY-MM-DD."
+)
+
 TASK_TOOL_SCHEMAS = [
     {
         "type": "function",
@@ -67,7 +73,7 @@ TASK_TOOL_SCHEMAS = [
                     "description": {"type": "string", "description": "Optional details."},
                     "due_date": {
                         "type": ["string", "null"],
-                        "description": "Due date (YYYY-MM-DD or 'tomorrow'), or null if there is no due date.",
+                        "description": _DUE_DATE + " Null if there is no due date.",
                     },
                 },
                 "required": ["title"],
@@ -92,7 +98,7 @@ TASK_TOOL_SCHEMAS = [
                                 "description": {"type": "string", "description": "Optional details."},
                                 "due_date": {
                                     "type": ["string", "null"],
-                                    "description": "Due date (YYYY-MM-DD or 'tomorrow'), or null.",
+                                    "description": _DUE_DATE + " Null if there is no due date.",
                                 },
                             },
                             "required": ["title"],
@@ -143,7 +149,7 @@ TASK_TOOL_SCHEMAS = [
                     },
                     "due_date": {
                         "type": ["string", "null"],
-                        "description": "New due date (YYYY-MM-DD, 'today', 'tomorrow', etc.).",
+                        "description": _DUE_DATE,
                     },
                     "status": {"type": "string", "enum": ["open", "done"]},
                 },
@@ -161,7 +167,7 @@ TASK_TOOL_SCHEMAS = [
                     "task_id": {"type": "integer"},
                     "title": {"type": "string"},
                     "description": {"type": "string"},
-                    "due_date": {"type": "string"},
+                    "due_date": {"type": "string", "description": _DUE_DATE},
                 },
                 "required": ["task_id"],
             },

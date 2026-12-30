@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import { setToken } from '@/shared/api/token'
-import { renderSignedIn } from '@/test/renderApp'
+import { MODELS, renderSignedIn } from '@/test/renderApp'
 import { server } from '@/test/server'
 
 import type { CreatedTask, Message } from '../types'
@@ -20,7 +20,7 @@ vi.mock('@/modules/documents/api/documentsApi', async (importOriginal) => ({
 
 type Chat = { id: number; title: string; messages: Message[] }
 type Answer = {
-  body: { conversation_id: number | null; message?: string; retry?: boolean }
+  body: { conversation_id: number | null; message?: string; retry?: boolean; model?: string }
   chat: Chat
   send: (event: string, data: object) => void
   /** Save the answer and finish. */
@@ -191,7 +191,7 @@ test('a new chat: steps, text, address, title and list', async () => {
   const answer = await ask('Plan my trip')
 
   await waitFor(() => expect(router.state.location.pathname).toBe('/chat/12'))
-  expect(answer.body).toEqual({ conversation_id: null, message: 'Plan my trip' })
+  expect(answer.body).toEqual({ conversation_id: null, message: 'Plan my trip', model: 'gpt-120b' })
   expect(await heading('Plan my trip')).toBeInTheDocument()
   expect(await sidebar().findByRole('link', { name: 'Plan my trip' })).toBeInTheDocument()
   expect(await box()).toHaveValue('')
@@ -284,7 +284,7 @@ test('an error of the server: the retry does not send the question again', async
   )
   await retry()
   const second = await nextAnswer(2)
-  expect(second.body).toEqual({ conversation_id: 12, retry: true })
+  expect(second.body).toEqual({ conversation_id: 12, retry: true, model: 'gpt-120b' })
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   second.finish('Hi!')
   expect(await screen.findByText('Hi!')).toBeInTheDocument()
@@ -303,7 +303,7 @@ test('a lost connection: asks again only without a saved answer', async () => {
   expect(screen.getByText('Half an')).toBeInTheDocument()
   await retry()
   const second = await nextAnswer(2)
-  expect(second.body).toEqual({ conversation_id: 12, retry: true })
+  expect(second.body).toEqual({ conversation_id: 12, retry: true, model: 'gpt-120b' })
 
   // It fails again, but this time the server has finished the answer
   second.send('error', { message: 'Busy.' })
@@ -338,7 +338,7 @@ test('a refused question is sent again, and stays a new chat until then', async 
   await retry()
 
   const answer = await nextAnswer(1)
-  expect(answer.body).toEqual({ conversation_id: null, message: 'Hello' })
+  expect(answer.body).toEqual({ conversation_id: null, message: 'Hello', model: 'gpt-120b' })
   await waitFor(() => expect(router.state.location.pathname).toBe('/chat/12'))
   expect(messages()).toHaveLength(2)
 })
@@ -678,4 +678,69 @@ test('signing out stops answers', async () => {
 
   expect(await heading('Welcome back')).toBeInTheDocument()
   expect(screen.queryByText('Secret')).not.toBeInTheDocument()
+})
+
+const usedUp = (free_in_seconds: number | null, other: object | null = OTHER) => ({
+  model: { id: 'gpt-120b', name: 'GPT-OSS 120B' },
+  free_in_seconds,
+  other,
+})
+const OTHER = { id: 'gemini', name: 'Gemini 3.5' }
+const acceptModel = () =>
+  server.use(
+    http.patch('/api/models/preferences', () =>
+      HttpResponse.json({ models: MODELS, selected: 'gemini' }),
+    ),
+  )
+
+test('a used-up model: one click asks another one the same question', async () => {
+  open('/chat')
+  acceptModel()
+  const answer = await ask('Hello')
+  answer.send('model_used_up', usedUp(1140))
+  answer.send('error', { message: 'The daily limit is reached.' })
+
+  expect(
+    await screen.findByText(
+      (_, element) =>
+        element?.tagName === 'P' &&
+        element.textContent === 'GPT-OSS 120B is used up for now. Try again in about 19 min.',
+    ),
+  ).toBeInTheDocument()
+  expect(await screen.findByRole('alert')).not.toHaveTextContent('daily limit')
+  await userEvent.click(await button('Use Gemini 3.5'))
+
+  const second = await nextAnswer(2)
+  expect(second.body).toEqual({ conversation_id: 12, retry: true, model: 'gemini' })
+  expect(await button('Model: Gemini 3.5')).toBeInTheDocument()
+  expect(screen.queryByText(/is used up/)).not.toBeInTheDocument()
+  second.finish('Hi!')
+  expect(await screen.findByText('Hi!')).toBeInTheDocument()
+  expect(messages()).toEqual(['Hello', 'Hi!'])
+})
+
+test('a model that is used up after a change: the button only switches', async () => {
+  open('/chat')
+  acceptModel()
+  const answer = await ask('Hello')
+  answer.send('model_used_up', usedUp(null))
+  answer.finish('Created. The daily limit is reached.')
+
+  expect(await screen.findByText('GPT-OSS 120B is used up for today.')).toBeInTheDocument()
+  await userEvent.click(await button('Use Gemini 3.5'))
+
+  expect(await button('Model: Gemini 3.5')).toBeInTheDocument()
+  expect(screen.queryByText(/is used up/)).not.toBeInTheDocument()
+  expect(answers).toHaveLength(1)
+})
+
+test('without another model there is only the message', async () => {
+  open('/chat')
+  const answer = await ask('Hello')
+  answer.send('model_used_up', usedUp(null, null))
+  answer.send('error', { message: 'The daily limit is reached.' })
+
+  expect(await screen.findByText('GPT-OSS 120B is used up for today.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Use / })).not.toBeInTheDocument()
+  expect(await button('Try again')).toBeInTheDocument()
 })

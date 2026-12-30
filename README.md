@@ -1,6 +1,6 @@
 # AI Personal Assistant with Document Intelligence
 
-A full-stack personal AI assistant built with **FastAPI**, **SQLAlchemy**, **PostgreSQL + pgvector**, **Redis**, **sentence-transformers**, **Groq API**, and a **React + TypeScript** frontend.
+A full-stack personal AI assistant built with **FastAPI**, **SQLAlchemy**, **PostgreSQL + pgvector**, **Redis**, **sentence-transformers**, the **Groq and Gemini APIs**, and a **React + TypeScript** frontend.
 
 ## Core Features
 
@@ -13,7 +13,7 @@ A full-stack personal AI assistant built with **FastAPI**, **SQLAlchemy**, **Pos
 - **Multi-Step Tool-Calling Agent:** The assistant can invoke tools and use their results in later steps, up to a maximum of eight steps per request.
 - **Destructive-Action Confirmation:** Deleting tasks or notes from chat asks for confirmation first, and tasks created in chat can be undone.
 - **Offline Mock Mode:** `LLM_MODE=mock` runs without an LLM API key or external LLM calls; its pattern-based replies are intended for development and testing.
-- **Groq Integration:** Switch to real LLM responses by configuring Groq in `.env`.
+- **Groq and Gemini:** Switch to real LLM responses by adding an API key to `.env`. Every user chooses a model in the message box of the chat.
 
 ---
 
@@ -49,7 +49,7 @@ POSTGRES_DB=chatbot
 DATABASE_URL=postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@127.0.0.1:5434/${POSTGRES_DB}
 ```
 
-`DATABASE_URL` must come after the `POSTGRES_` lines. Use only letters and digits in the password, because it becomes part of a URL. To use Groq, see below.
+`DATABASE_URL` must come after the `POSTGRES_` lines. Use only letters and digits in the password, because it becomes part of a URL. To use real AI models, see below.
 
 ### 3. Start PostgreSQL and Redis
 
@@ -104,17 +104,31 @@ Check your changes with `npm run lint`, `npm test` and `npm run build`.
 
 ---
 
-## Switching to Real AI (Groq API)
+## Switching to Real AI (Groq and Gemini)
 
-1. Create a free API key in the [Groq Console](https://console.groq.com/).
-2. Check Groq's current model list and choose a model that supports **tool use** (for example `openai/gpt-oss-20b`).
-3. Create or edit `.env` in the project root:
+1. Create a free API key in the [Groq Console](https://console.groq.com/), in [Google AI Studio](https://aistudio.google.com/apikey), or both. On Gemini's free plan, Google may use what you send, including notes and PDF text, to improve its products.
+2. Create or edit `.env` in the project root:
    ```env
-   LLM_MODE=groq
+   LLM_MODE=live
    GROQ_API_KEY=gsk_your_actual_key_here
+   GEMINI_API_KEY=your_actual_key_here
    GROQ_MODEL=openai/gpt-oss-20b
    ```
-4. Restart `uvicorn app.main:app --reload`. No code changes are needed.
+   `GROQ_MODEL` is the model for users who have not chosen one in the chat. It can be any model in `backend/app/ai/llm/models.py`.
+   The older `LLM_MODE=groq` means the same as `live`.
+3. Restart `uvicorn app.main:app --reload`.
+
+### Adding a model
+
+All services and models are in `backend/app/ai/llm/models.py`:
+
+| To add | What to do |
+|---|---|
+| A model of a service that is already there | One entry in `MODELS`. The model must support **tool use** |
+| A service with an OpenAI-compatible API | One entry in `PROVIDERS`, its key in `core/config.py` and `.env`, and its models |
+| A service with its own format | Also a `BaseLLM` subclass in `ai/llm/` |
+
+Models of a service without an API key are not offered.
 
 ---
 
@@ -127,10 +141,11 @@ Run the full `pytest` suite (uses `MockLLM`, no API key required):
 pytest -v
 ```
 
-Run the 24-case evaluation script (works in `mock` mode or `groq` mode):
+Run the 24-case evaluation script (works in `mock` mode or `live` mode):
 ```bash
 cd backend
 python -m scripts.eval
+python -m scripts.eval --model gemini-3.5-flash-lite   # another model than GROQ_MODEL
 ```
 
 ## PDF Processing
@@ -175,11 +190,11 @@ Rows with the same `ID` belong to the same request. The same events, with more d
 | `LOG_FORMAT` | table | Terminal format: `table`, `json`, or `text`. Use `json` on a server |
 | `LOG_FILE` | backend/data/logs/app.log | Log file, at most 5 files of 5 MB; leave empty for no file |
 | `LOG_LEVEL` | INFO | Least important level to log |
-| `GROQ_DAILY_TOKENS` | 200000 | Groq's daily token limit for `GROQ_MODEL`, used by the report below. Check it when you change the model |
+| `GROQ_DAILY_TOKENS` | 200000 | Groq's daily token limit for each model, used by the report below |
 
-A row such as `Waiting: limit` in the chat table is time spent waiting for Groq's limit, not work.
+A row such as `Waiting: limit` in the chat table is time spent waiting for the AI service's limit, not work.
 
-Summarize the saved logs (average and slowest times, tokens per model, Groq errors, and an estimate of the daily tokens left):
+Summarize the saved logs (average and slowest times, tokens per model, errors of each AI service, and an estimate of Groq's daily tokens left):
 
 ```powershell
 cd backend
@@ -248,7 +263,9 @@ sent from the same computer can still set `X-Forwarded-For`.
 - **Connection refused on port 5434:** The database is not running. Start Docker Desktop, then run `docker compose up -d --wait`.
 - **`DATABASE_URL must be set`:** Add the PostgreSQL settings from the Quick Start to `.env`.
 
-- **Invalid API key:** If you see `"Groq API key is invalid"`, verify `GROQ_API_KEY` in `.env` has no extra spaces or quotes, and restart the server.
-- **Rate limit (HTTP 429):** Groq's free tier has per-minute token/request limits. The backend waits as long as Groq asks, up to a minute per call, and the chat shows the wait; if it still fails, wait a moment and click **Try again**. The log row of the failed call shows which limit was reached; a daily limit takes longer to free up.
-- **Model not found:** If Groq returns a model error, check the active model IDs in the Groq Console and update `GROQ_MODEL` in `.env`.
+- **A model is used up for today:** The chat offers another model with one click. Groq gives its daily tokens back bit by bit; Gemini starts again at midnight Pacific time.
+- **Invalid API key:** If you see `"Groq API key is invalid"` or `"Gemini API key is invalid"`, verify the key in `.env` has no extra spaces or quotes, and restart the server.
+- **Rate limit (HTTP 429):** The free plans have per-minute token/request limits. The backend waits as long as the service asks, up to a minute per call, and the chat shows the wait; if it still fails, wait a moment and click **Try again**. The log row of the failed call shows which limit was reached; a daily limit takes longer to free up.
+- **Model not found:** If Groq returns a model error, check the active model IDs in the Groq Console and update them in `backend/app/ai/llm/models.py`.
+- **`GROQ_MODEL` is not one of ...:** Only models from `backend/app/ai/llm/models.py` can be used. Correct `GROQ_MODEL` in `.env`, or add the model there.
 - **Model does not support tools:** Some smaller or preview models on Groq do not support OpenAI-style `tools` function calling. Choose a tool-capable model such as `openai/gpt-oss-20b`.

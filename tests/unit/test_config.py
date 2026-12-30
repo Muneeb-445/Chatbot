@@ -20,6 +20,15 @@ def test_log_file_can_be_turned_off_or_relative(monkeypatch, value, expected):
     assert Settings().LOG_FILE == expected
 
 
+@pytest.mark.parametrize(
+    ("value", "mode"), [("mock", "mock"), ("live", "live"), ("groq", "live"), (" Groq ", "live")]
+)
+def test_the_older_name_of_live_mode_still_works(monkeypatch, value, mode):
+    monkeypatch.setenv("LLM_MODE", value)
+
+    assert Settings().LLM_MODE == mode
+
+
 @pytest.mark.parametrize("url", ["", "mysql://user:hunter2@localhost/db"])
 def test_database_url_must_be_postgres_and_is_not_leaked(monkeypatch, url):
     monkeypatch.setenv("DATABASE_URL", url)

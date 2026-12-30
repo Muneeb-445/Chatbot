@@ -24,10 +24,12 @@ class Settings(BaseSettings):
     )
 
     # LLM settings
-    LLM_MODE: Literal["mock", "groq"] = "mock"
+    LLM_MODE: Literal["mock", "live"] = "mock"  # live: real models
     GROQ_API_KEY: str = ""
+    GEMINI_API_KEY: str = ""
+    # For users who have not chosen a model. All models are in ai/llm/models.py
     GROQ_MODEL: str = "openai/gpt-oss-20b"
-    # Groq's limit for GROQ_MODEL, only used to estimate what is left in scripts.log_report
+    # Groq's limit for each of its models, only used in scripts.log_report
     GROQ_DAILY_TOKENS: int = Field(default=200_000, ge=1)
 
     # Auth & security
@@ -78,8 +80,11 @@ class Settings(BaseSettings):
     @field_validator("LLM_MODE", mode="before")
     @classmethod
     def normalize_llm_mode(cls, value: str) -> str:
-        """Normalize LLM_MODE to lowercase."""
-        return value.strip().lower() if isinstance(value, str) else value
+        """Normalize LLM_MODE to lowercase. "groq" is the older name of "live"."""
+        if not isinstance(value, str):
+            return value
+        value = value.strip().lower()
+        return "live" if value == "groq" else value
 
     @property
     def cors_origin_list(self) -> list[str]:

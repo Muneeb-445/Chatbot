@@ -1,13 +1,15 @@
-"""Evaluation script with chat test cases for MockLLM or real GroqLLM.
+"""Evaluation script with chat test cases for MockLLM or a real model.
 
 Run from backend/:
     python -m scripts.eval
+    python -m scripts.eval --model gemini-3.5-flash-lite
 
 Uses the chatbot_test database and Redis database 15, which are erased first.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
@@ -18,6 +20,7 @@ os.environ["LOG_FILE"] = ""  # before the app is imported: keep test chats out o
 
 from fastapi.testclient import TestClient
 
+from app.ai.llm.factory import choose_model, get_models
 from app.core.config import get_settings
 from app.db import session as db_session
 from app.db.migrate import init_db
@@ -80,9 +83,10 @@ def _stream_chat(client: TestClient, headers: dict, message: str) -> str:
     return text
 
 
-def run_eval() -> int:
+def run_eval(model_id: str | None = None) -> int:
     settings = get_settings()
-    print(f"Running evaluation in LLM_MODE={settings.LLM_MODE} (model={settings.GROQ_MODEL})")
+    model = choose_model(model_id)
+    print(f"Running evaluation in LLM_MODE={settings.LLM_MODE} (model={model.id})")
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         tmp_path = Path(tmp)
@@ -106,6 +110,7 @@ def run_eval() -> int:
             )
             token = reg.json()["access_token"]
             headers = {"Authorization": f"Bearer {token}"}
+            client.patch("/api/models/preferences", json={"model": model.id}, headers=headers)
 
             # Seed a note and a PDF for evaluation
             client.post(
@@ -170,4 +175,6 @@ def run_eval() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(run_eval())
+    parser = argparse.ArgumentParser(description="Ask a model the test questions.")
+    parser.add_argument("--model", choices=[model.id for model in get_models()])
+    sys.exit(run_eval(parser.parse_args().model))

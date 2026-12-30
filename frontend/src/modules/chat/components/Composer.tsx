@@ -1,8 +1,17 @@
 import { Paperclip } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type RefObject } from 'react'
+import {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react'
 
+import { ModelMenu } from '@/modules/models'
 import { PHONE, useMediaQuery } from '@/shared/hooks/useMediaQuery'
 import { Button } from '@/shared/ui/Button'
+import { IconButton } from '@/shared/ui/IconButton'
 
 import { addFileNames, type AttachedPdf } from '../hooks/useAttachments'
 import { Attachments } from './Attachments'
@@ -33,6 +42,7 @@ function fitHeight(element: HTMLElement) {
 export function Composer(props: ComposerProps) {
   const { input, text, onChange, files, onAttach, onDetach, onSend, onStop, disabled } = props
   const fileInput = useRef<HTMLInputElement>(null)
+  const actions = useRef<HTMLDivElement>(null)
   const isPhone = useMediaQuery(PHONE)
   const question = text.trim() && addFileNames(text.trim(), files)
   const length = [...question].length // an emoji counts as one, as on the server
@@ -95,24 +105,37 @@ export function Composer(props: ComposerProps) {
           event.target.value = '' // so the same file can be chosen again
         }}
       />
-      <div className={styles.actions}>
-        <Button variant="plain" onClick={() => fileInput.current?.click()} className={styles.attach}>
-          <Paperclip size={14} aria-hidden="true" />
-          Attach PDF
-        </Button>
-        {length > MAX_CHARS ? (
-          <p role="alert" className={styles.tooLong}>
-            Too long: {length.toLocaleString('en')} of {MAX_CHARS.toLocaleString('en')} characters
-          </p>
+      {length > MAX_CHARS && (
+        <p role="alert" className={styles.tooLong}>
+          Too long: {length.toLocaleString('en')} of {MAX_CHARS.toLocaleString('en')} characters
+        </p>
+      )}
+      <div ref={actions} className={styles.actions}>
+        {isPhone ? (
+          <IconButton label="Attach PDF" onClick={() => fileInput.current?.click()}>
+            <Paperclip size={16} aria-hidden="true" />
+          </IconButton>
         ) : (
-          <p className={styles.hint}>Shift + Enter for a new line</p>
+          <Button variant="plain" onClick={() => fileInput.current?.click()}>
+            <Paperclip size={14} aria-hidden="true" />
+            Attach PDF
+          </Button>
         )}
+        <Suspense>
+          <ModelMenu anchor={actions} />
+        </Suspense>
         {onStop ? (
-          <Button key="stop" onClick={onStop}>
+          <Button key="stop" onClick={onStop} className={styles.send}>
             Stop
           </Button>
         ) : (
-          <Button key="send" type="submit" variant="primary" disabled={!canSend}>
+          <Button
+            key="send"
+            type="submit"
+            variant="primary"
+            disabled={!canSend}
+            className={styles.send}
+          >
             Send
           </Button>
         )}

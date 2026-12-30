@@ -151,16 +151,17 @@ def _http(record: Any) -> Row:
     return "http", f"{record.method} {record.path}", status, details
 
 
-def _groq(record: Any) -> Row:
+def _ai_service(record: Any) -> Row:
+    service = getattr(record, "provider", "ai")
     model = record.model.split("/")[-1]
     if record.event == "llm_completed":
         details = _join(model, _count(record.input_tokens, "in"), _count(record.output_tokens, "out"))
-        return "groq", "call", "ok", details
+        return service, "call", "ok", details
     status = getattr(record, "status_code", None)
     wait = getattr(record, "retry_in_ms", None)
     # The wait comes first, so that a long reason cannot push it out
     details = _join(status, wait and f"retry in {wait / 1000:.0f} s", getattr(record, "reason", None))
-    return "groq", "call", "failed", details
+    return service, "call", "failed", details
 
 
 def _tool(record: Any) -> Row:
@@ -177,14 +178,14 @@ _ROWS: dict[str, Callable[[Any], Row]] = {
     "http_request_completed": _http,
     "http_request_failed": _http,
     "http_unhandled_exception": _row("http", "error", "failed", lambda r: r.exception_type),
-    "llm_completed": _groq,
-    "llm_rate_limited": _groq,
-    "llm_api_error": _groq,
-    "llm_connection_failed": _groq,
-    "llm_authentication_failed": _groq,
-    "llm_fallback_failed": _groq,
-    "llm_unexpected_error": _groq,
-    "llm_check_failed": _row("groq", "check", "failed", lambda r: r.reason),
+    "llm_completed": _ai_service,
+    "llm_rate_limited": _ai_service,
+    "llm_api_error": _ai_service,
+    "llm_connection_failed": _ai_service,
+    "llm_authentication_failed": _ai_service,
+    "llm_fallback_failed": _ai_service,
+    "llm_unexpected_error": _ai_service,
+    "llm_check_failed": lambda r: (r.provider, "check", "failed", _join(r.model, r.reason)),
     "agent_tool_completed": _tool,
     "agent_tool_failed": _tool,
     "chat_started": _row(

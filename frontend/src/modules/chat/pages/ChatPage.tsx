@@ -16,6 +16,7 @@ import { MessageList } from '../components/MessageList'
 import { MessagesLoading } from '../components/Messages'
 import { NewChat } from '../components/NewChat'
 import { PhoneChats } from '../components/PhoneChats'
+import { UsedUpNotice } from '../components/UsedUpNotice'
 import { useChatState, useChatStore } from '../hooks/chatContext'
 import { useAttachments } from '../hooks/useAttachments'
 import { useConversation, useConversations } from '../hooks/useConversations'
@@ -137,6 +138,7 @@ function OpenChat({ chatId, newChat, messages, onRetry }: OpenChatProps) {
   )
   const items = useMemo(() => buildItems(messages ?? [], runs), [messages, runs])
   const running = runs.find((run) => run.status === 'running')
+  const lastRun = items.at(-1)?.run
 
   function startWith(text: string) {
     store.setText(chatId, text)
@@ -161,6 +163,7 @@ function OpenChat({ chatId, newChat, messages, onRetry }: OpenChatProps) {
           )}
         </MessageList>
       )}
+      {lastRun?.usedUp && <UsedUpNotice key={lastRun.id} run={lastRun} usedUp={lastRun.usedUp} />}
       <Composer
         input={input}
         text={draft.text}

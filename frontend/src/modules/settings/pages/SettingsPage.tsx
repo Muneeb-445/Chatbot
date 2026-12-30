@@ -1,3 +1,4 @@
+import { useModels } from '@/modules/models'
 import { Banner } from '@/shared/ui/Banner'
 import { PageHeader } from '@/shared/ui/PageHeader'
 
@@ -11,6 +12,7 @@ import styles from './SettingsPage.module.css'
 
 export default function SettingsPage() {
   const { data: status, refetch } = useAssistantStatus()
+  const { selected } = useModels()
 
   return (
     <>
@@ -21,8 +23,11 @@ export default function SettingsPage() {
         <div className={styles.content}>
           {status === 'not_connected' && (
             <div className={styles.banner}>
-              <Banner title="The assistant can’t reach Groq" onRetry={() => void refetch()}>
-                Tasks and notes still work. Chat may not answer until it reconnects.
+              <Banner
+                title={`The assistant can’t reach ${selected?.name ?? 'the AI service'}`}
+                onRetry={() => void refetch()}
+              >
+                Tasks and notes still work. Choose another model in the chat, or try again.
               </Banner>
             </div>
           )}

@@ -3,11 +3,15 @@ import { unreachable } from '@/shared/api/errors'
 
 import type { ChatEvent } from '../types'
 
-type ChatRequest =
+type ChatRequest = (
   /** A question, for a new chat without an ID. */
   | { conversation_id: number | null; message: string }
   /** Answer the last question again, which is already saved. */
   | { conversation_id: number | null; retry: true }
+) & {
+  /** Without it, the server uses the model that the user has saved. */
+  model: string | undefined
+}
 
 /** Ask for an answer and return its events. */
 export async function* streamChat(

@@ -15,7 +15,7 @@ from app.repositories import tasks as task_repo
 
 
 def resolve_due_date(raw: str | None, today: date | None = None) -> date | None:
-    """Resolve ISO dates or relative phrases ('today', 'tomorrow', 'next Friday')."""
+    """Resolve ISO dates or relative phrases ('tomorrow', 'next Friday', 'in 10 days')."""
     if not raw:
         return None
     text = raw.strip().lower()
@@ -24,6 +24,13 @@ def resolve_due_date(raw: str | None, today: date | None = None) -> date | None:
         return ref
     if text == "tomorrow":
         return ref + timedelta(days=1)
+    if text in ("day after tomorrow", "the day after tomorrow"):
+        return ref + timedelta(days=2)
+    # At most 3 digits, so that the date stays valid
+    after = re.fullmatch(r"in (a|one|\d{1,3}) (day|week)s?", text)
+    if after:
+        count = int(after[1]) if after[1].isdigit() else 1
+        return ref + timedelta(days=count * (7 if after[2] == "week" else 1))
 
     weekdays = {
         "monday": 0,

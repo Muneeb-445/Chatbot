@@ -29,6 +29,7 @@ const run = (changes: Partial<Run>): Run => ({
   step: null,
   status: 'running',
   failure: null,
+  usedUp: null,
   uncertain: false,
   citations: [],
   tasks: [],

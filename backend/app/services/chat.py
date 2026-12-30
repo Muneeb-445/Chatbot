@@ -19,9 +19,10 @@ from app.core.logging_config import clear_log_context, log_event, set_log_contex
 from app.core.rate_limit import chat_rate_limiter
 from app.db import session as db_session
 from app.db.base import utcnow
-from app.db.models import Conversation, Message
+from app.db.models import Conversation, Message, User
 from app.repositories import conversations as conversation_repo
 from app.repositories import memories as memory_repo
+from app.services import models as model_service
 from app.services.conversations import get_conversation
 
 logger = logging.getLogger("chatbot.chat")
@@ -63,11 +64,16 @@ def _summarize_older_messages(older: list[Message]) -> str:
 
 
 def start_turn(
-    db: Session, user_id: int, message: str, conversation_id: int | None = None
+    db: Session,
+    user: User,
+    message: str,
+    conversation_id: int | None = None,
+    model_id: str | None = None,
 ) -> ChatTurn:
     """Save the user's message and prepare the LLM context for the reply."""
     started = time.perf_counter()
-    llm = _get_llm_for(user_id)
+    user_id = user.id
+    llm = _get_llm_for(user, model_id)
 
     if conversation_id is not None:
         conversation = get_conversation(db, user_id, conversation_id)
@@ -82,23 +88,29 @@ def start_turn(
     return _prepare_turn(db, user_id, conversation, llm, started)
 
 
-def start_retry(db: Session, user_id: int, conversation_id: int) -> ChatTurn:
+def start_retry(
+    db: Session, user: User, conversation_id: int, model_id: str | None = None
+) -> ChatTurn:
     """Prepare another reply to the last question, which is already saved."""
     started = time.perf_counter()
+    user_id = user.id
     conversation = get_conversation(db, user_id, conversation_id)
     messages = conversation_repo.list_messages(db, user_id, conversation_id)
     if not messages or messages[-1].role != "user":
         raise InvalidInputError("This question already has an answer.")
-    return _prepare_turn(db, user_id, conversation, _get_llm_for(user_id), started)
+    return _prepare_turn(db, user_id, conversation, _get_llm_for(user, model_id), started)
 
 
-def _get_llm_for(user_id: int) -> BaseLLM:
-    if not chat_rate_limiter.allow(user_id):
+def _get_llm_for(user: User, model_id: str | None) -> BaseLLM:
+    """Return the model for one question: the wanted one, or the one that the user has saved."""
+    if model_id is not None:
+        model_service.check_available(model_id)
+    if not chat_rate_limiter.allow(user.id):
         raise RateLimitedError(
             "You are sending messages too quickly. Please wait a moment and try again."
         )
     try:
-        return get_llm()
+        return get_llm(model_id or user.chat_model)
     except RuntimeError as exc:
         raise ConfigurationError(str(exc)) from exc
 
@@ -160,6 +172,8 @@ def stream_reply(turn: ChatTurn) -> Iterator[tuple[str, dict[str, Any]]]:
                 first_word_ms = elapsed_ms(turn.started)
             if event_name == "_result":
                 _save_reply(db, turn, data)
+            elif event_name == "_used_up":
+                yield "model_used_up", model_service.report_used_up(turn.llm.model, **data)
             else:
                 yield event_name, data
     except Exception:
@@ -196,7 +210,7 @@ def _save_reply(db: Session, turn: ChatTurn, result: dict[str, Any]) -> None:
         turn.conversation_id,
         "assistant",
         text,
-        metadata_json=json.dumps(result.get("metadata", {})),
+        metadata_json=json.dumps({**result.get("metadata", {}), "model": turn.llm.model}),
     )
     conversation = conversation_repo.get(db, turn.user_id, turn.conversation_id)
     if conversation is not None:
